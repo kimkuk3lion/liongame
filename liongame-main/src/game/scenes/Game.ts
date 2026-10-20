@@ -30,11 +30,11 @@ export class Game extends Scene {
     bg.fillRect(0, 0, this.scale.width, this.scale.height);
     bg.setDepth(-10);
 
-    const marbleImages: Phaser.GameObjects.Image[] = [];
-    const holeImages: Phaser.GameObjects.Image[] = [];
+    const marbleImages: Phaser.GameObjects.Image[] = []; 
+    const holeImages: Phaser.GameObjects.Image[] = []; 
     const marbleLabelTexts: Phaser.GameObjects.Text[] = [];
-    const descriptionText = this.add.text(0, 0, "", {
-      color: "#ffffff",
+    const descriptionText = this.add.text(0, 0, "", {  
+      color: "#ffffff", 
       fontSize: 34,
     });
     const guideLine = this.add.line(0, 0, 0, 0, 0, 0, 0xff0000, 0.3);
@@ -51,10 +51,10 @@ export class Game extends Scene {
           img.setTintFill(MARBLE_COLORS[i % MARBLE_COLORS.length]);
           marbleImages.push(img);
 
-          marbleLabelTexts.push(
+          marbleLabelTexts.push( 
             this.add
-              .text(0, 0, "asdjflkasdjfl", {
-                color: "#ffffff",
+              .text(0, 0, "asdjflkasdjfl", { 
+                color: "#000000", // 글자 색상
                 fontSize: 40,
                 fontStyle: "bold",
               })
@@ -74,7 +74,7 @@ const top = numberedHoles[numberedHoles.length - 1];
 const middleHoles = args.holes
   .filter((hole) =>
     hole !== bottom &&
-    hole !== second &&
+    hole !== second && 
     hole !== top
   )
   .sort((a, b) => a.x - b.x);
@@ -84,7 +84,7 @@ const holeNumbers = new Map([
   [second, 2],
   [middleHoles[1], 3],
   [middleHoles[2], 4],
-  [middleHoles[0], 5],
+  [middleHoles[0], 5], 
   [top, 6],
 ]);
 
@@ -95,7 +95,7 @@ args.holes.forEach((hole) => {
 
   this.add
     .text(hole.x, hole.y, String(number), {
-      color: "#ffffff",
+      color: "#ffffff", 
       fontSize: "18px",
       fontStyle: "bold",
     })
@@ -125,24 +125,24 @@ args.holes.forEach((hole) => {
 
         const txt = marbleLabelTexts[i];
         txt.setX(marble.x - 13);
-        txt.setY(marble.y - 17);
-        txt.setText(`${marble.id}`);
-        txt.setAlpha(myTurn ? 1 : 0.3);
+        txt.setY(marble.y - 17); 
+        txt.setText(`${marble.id}`); 
+        txt.setAlpha(myTurn ? 1 : 0.3); // 💡 내 턴이면 글자 선명, 아니면 흐리게
 
-        if (!marble.lion) {
+        if (!marble.lion) {  
         }
 
         if (!marble.alive) {
           img.setAlpha(0);
-          txt.setAlpha(0);
+          txt.setAlpha(0); 
           return;
         }
       });
     });
 
-    this.add.text(450, 0, system.debugInfo, {
-      color: "#ffffff",
-      fontSize: 20,
+    this.add.text(450, 0, system.debugInfo, { 
+      color: "#eeeeee", //
+      fontSize: 20, 
     });
 
     system.render();

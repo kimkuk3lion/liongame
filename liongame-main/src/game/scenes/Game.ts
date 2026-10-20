@@ -2,6 +2,14 @@ import { Scene } from "phaser";
 import { System } from "../../system";
 import { MOVE_DURATION, MOVE_RANDOM } from "../../constants";
 
+// 🎨 네온 사이버펑크 4가지 색상 (혼합 없이 단색 적용)
+const MARBLE_COLORS = [
+  0xff007f, // 0번 구슬: 핫핑크
+  0x00f0ff, // 1번 구슬: 형광 시안
+  0x39ff14, // 2번 구슬: 형광 라임
+  0xffe600  // 3번 구슬: 네온 옐로우
+];
+
 export class Game extends Scene {
   constructor() {
     super("Game");
@@ -16,7 +24,7 @@ export class Game extends Scene {
   }
 
   create() {
-    // 🌌 네온 우주 그라데이션 배경 추가
+    // 🌌 네온 우주 그라데이션 배경
     const bg = this.add.graphics();
     bg.fillGradientStyle(0x2b1055, 0x2b1055, 0x7597de, 0x7597de, 1);
     bg.fillRect(0, 0, this.scale.width, this.scale.height);
@@ -37,10 +45,12 @@ export class Game extends Scene {
     const system = new System(4, (args) => {
       if (!init) {
         init = true;
-        args.marbles.forEach((marble) => {
-          marbleImages.push(
-            this.add.image(0, 0, marble.lion ? "marble_red" : "marble_green").setDepth(1)
-          );
+        args.marbles.forEach((_, i) => {
+          const img = this.add.image(0, 0, "marble_green").setDepth(1);
+          // 💡 setTintFill: 원본 색을 무시하고 네온 색상으로 꽉 채움
+          img.setTintFill(MARBLE_COLORS[i % MARBLE_COLORS.length]);
+          marbleImages.push(img);
+
           marbleLabelTexts.push(
             this.add
               .text(0, 0, "asdjflkasdjfl", {
@@ -73,7 +83,9 @@ export class Game extends Scene {
         const img = marbleImages[i];
         img.setX(marble.x);
         img.setY(marble.y);
-        img.setTexture(marble.lion ? "marble_red" : "marble_green");
+        // 💡 단색 유지
+        img.setTintFill(MARBLE_COLORS[i % MARBLE_COLORS.length]);
+
         const txt = marbleLabelTexts[i];
         txt.setX(marble.x - 13);
         txt.setY(marble.y - 17);

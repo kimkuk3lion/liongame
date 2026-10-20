@@ -62,9 +62,46 @@ export class Game extends Scene {
           );
         });
 
-        args.holes.forEach((hole) => {
-          holeImages.push(this.add.image(hole.x, hole.y, "hole"));
-        });
+        // 검은색 점 6개의 번호
+// 순서: 아래부터 1, 2, 중앙 3, 오른쪽 4, 왼쪽 5, 맨 위 6
+const numberedHoles = [...args.holes]
+  .sort((a, b) => b.y - a.y);
+
+const bottom = numberedHoles[0];
+const second = numberedHoles[1];
+const top = numberedHoles[numberedHoles.length - 1];
+
+const middleHoles = args.holes
+  .filter((hole) =>
+    hole !== bottom &&
+    hole !== second &&
+    hole !== top
+  )
+  .sort((a, b) => a.x - b.x);
+
+const holeNumbers = new Map([
+  [bottom, 1],
+  [second, 2],
+  [middleHoles[1], 3],
+  [middleHoles[2], 4],
+  [middleHoles[0], 5],
+  [top, 6],
+]);
+
+args.holes.forEach((hole) => {
+  holeImages.push(this.add.image(hole.x, hole.y, "hole"));
+
+  const number = holeNumbers.get(hole);
+
+  this.add
+    .text(hole.x, hole.y, String(number), {
+      color: "#ffffff",
+      fontSize: "18px",
+      fontStyle: "bold",
+    })
+    .setOrigin(0.5)
+    .setDepth(3);
+});
       }
 
       descriptionText.setText(`turn: ${args.turn}\nstate: ${args.state}`);

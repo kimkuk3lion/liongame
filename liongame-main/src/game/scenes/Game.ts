@@ -16,11 +16,17 @@ export class Game extends Scene {
   }
 
   create() {
+    // 🌌 네온 우주 그라데이션 배경 추가
+    const bg = this.add.graphics();
+    bg.fillGradientStyle(0x2b1055, 0x2b1055, 0x7597de, 0x7597de, 1);
+    bg.fillRect(0, 0, this.scale.width, this.scale.height);
+    bg.setDepth(-10);
+
     const marbleImages: Phaser.GameObjects.Image[] = [];
     const holeImages: Phaser.GameObjects.Image[] = [];
     const marbleLabelTexts: Phaser.GameObjects.Text[] = [];
     const descriptionText = this.add.text(0, 0, "", {
-      color: "#000",
+      color: "#ffffff",
       fontSize: 34,
     });
     const guideLine = this.add.line(0, 0, 0, 0, 0, 0, 0xff0000, 0.3);
@@ -31,14 +37,14 @@ export class Game extends Scene {
     const system = new System(4, (args) => {
       if (!init) {
         init = true;
-        args.marbles.forEach((marble, i) => {
+        args.marbles.forEach((marble) => {
           marbleImages.push(
             this.add.image(0, 0, marble.lion ? "marble_red" : "marble_green").setDepth(1)
           );
           marbleLabelTexts.push(
             this.add
               .text(0, 0, "asdjflkasdjfl", {
-                color: "#000",
+                color: "#ffffff",
                 fontSize: 40,
                 fontStyle: "bold",
               })
@@ -46,7 +52,7 @@ export class Game extends Scene {
           );
         });
 
-        args.holes.forEach((hole, i) => {
+        args.holes.forEach((hole) => {
           holeImages.push(this.add.image(hole.x, hole.y, "hole"));
         });
       }
@@ -84,8 +90,9 @@ export class Game extends Scene {
         }
       });
     });
+
     this.add.text(450, 0, system.debugInfo, {
-      color: "#000",
+      color: "#ffffff",
       fontSize: 20,
     });
 

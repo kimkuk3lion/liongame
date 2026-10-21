@@ -19,7 +19,7 @@ export class Game extends Scene {
     this.load.setPath("assets");
     this.load.image("marble_red", "marble_red.png");
     this.load.image("marble_green", "marble_green.png");
-    this.load.image("hole", "hole.png");
+    this.load.image("latko", "latko.png");
     this.load.image("cursor", "cursor.png");
   }
 
@@ -89,17 +89,18 @@ const holeNumbers = new Map([
 ]);
 
 args.holes.forEach((hole) => {
-  holeImages.push(this.add.image(hole.x, hole.y, "hole"));
+  holeImages.push(this.add.image(hole.x, hole.y, "latko")); // 💡 구멍 이미지 추가
+  holeImages[holeImages.length - 1].setScale(0.08); // 💡 구멍 이미지 크기 조정
 
   const number = holeNumbers.get(hole);
 
   this.add
     .text(hole.x, hole.y, String(number), {
-      color: "#ffffff", 
-      fontSize: "18px",
+      color: "#631a04", 
+      fontSize: "30px",
       fontStyle: "bold",
     })
-    .setOrigin(0.5)
+    .setOrigin(0.5) 
     .setDepth(3);
 });
       }

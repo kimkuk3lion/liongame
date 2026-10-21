@@ -33,7 +33,7 @@ type RenderArgs = {
 };
 
 type RenderFunction = (args: RenderArgs) => void;
-type State = "wait_move" | "moving";
+type State = "대기 중" | "이동 중";
 
 const MARBLE_RADIUS = 25 / 2;
 const HOLE_RADIUS = 35 / 2;
@@ -42,7 +42,7 @@ export class System {
   private turn: number = 0;
   private marbles: Marble[];
   private holes: Hole[] = HOLES;
-  private state: State = "wait_move";
+  private state: State = "대기 중";
   debugInfo: string;
 
   constructor(private marbleCount: number, private renderFunction: RenderFunction) {
@@ -66,10 +66,10 @@ export class System {
     y = randomNumber(y - MOVE_RANDOM, y + MOVE_RANDOM);
     x = clamp(x, 10, GAME_WIDTH - 10);
     y = clamp(y, 10, GAME_HEIGHT - 10);
-    if (this.state !== "wait_move") {
-      throw Error("not wait_move");
+    if (this.state !== "대기 중") {
+      throw Error("not 대기 중");
     }
-    this.state = "moving";
+    this.state = "이동 중";
     const marble = this.marbles[this.turn];
     marble.inHole = false;
     const startX = marble.x;
@@ -82,7 +82,7 @@ export class System {
       marble.x = startX + ((x - startX) / max) * i;
       marble.y = startY + ((y - startY) / max) * i;
       if (this.checkCollision(marble)) {
-        this.state = "wait_move";
+        this.state = "대기 중";
         this.nextTurn();
         this.render();
         return;
@@ -93,7 +93,7 @@ export class System {
         setTimeout(f, duration / max);
         return;
       }
-      this.state = "wait_move";
+      this.state = "대기 중";
       this.nextTurn();
       this.render();
     };

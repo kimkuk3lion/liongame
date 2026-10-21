@@ -34,6 +34,7 @@ export class Game extends Scene {
     const holeImages: Phaser.GameObjects.Image[] = []; 
     const marbleLabelTexts: Phaser.GameObjects.Text[] = [];
     const descriptionText = this.add.text(0, 0, "", {  
+      fontFamily: 'Jua',
       color: "#ffffff", 
       fontSize: 34,
     });
@@ -105,7 +106,7 @@ args.holes.forEach((hole) => {
 });
       }
 
-      descriptionText.setText(`turn: ${args.turn}\nstate: ${args.state}`);
+      descriptionText.setText(`턴: ${args.turn}\n상태: ${args.state}`); // 💡 턴과 상태 표시
 
       args.marbles.forEach((marble, i) => {
         const myTurn = i == args.turn;
@@ -142,8 +143,9 @@ args.holes.forEach((hole) => {
     });
 
     this.add.text(450, 0, system.debugInfo, { 
-      color: "#eeeeee", //
-      fontSize: 20, 
+    fontFamily: 'Jua', 
+    color: "#eeeeee",
+    fontSize: "20px",
     });
 
     system.render();

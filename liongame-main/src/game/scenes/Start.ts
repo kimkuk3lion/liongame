@@ -1,6 +1,25 @@
 import { Scene } from "phaser";
 import { GAME_HEIGHT, GAME_WIDTH } from "../../constants";
 
+const TUTORIAL_PAGES = [
+  {
+    title: "조작 방법",
+    body: "좌/우 방향키(ArrowLeft, ArrowRight)로 발사 각도를 조절하고,\n스페이스바(Space)를 길게 눌러 파워 게이지를 조절한 뒤\n떼면 구슬이 발사됩니다.",
+  },
+  {
+    title: "승리 목표",
+    body: "4명이 순서대로 구슬을 튕겨 1번 출발 구멍부터\n6번 사자구멍까지 7개 경로\n(1→2→3→4→3→5→3→6)을 먼저 통과하면 '사자'가 됩니다.",
+  },
+  {
+    title: "공격과 알까기",
+    body: "필드의 다른 구슬을 맞추면 내 구슬은 다음 목표 구멍으로\n직행하고, 맞은 상대 구슬을 한 번 더 '알까기'로\n멀리 날릴 수 있습니다.\n(구멍 안 구슬은 안전지대)",
+  },
+  {
+    title: "사자 모드",
+    body: "'사자'가 된 후 필드의 다른 구슬들을 맞춰\n모두 탈락(킬)시키면 최종 승리합니다.",
+  },
+];
+
 export class Start extends Scene {
   constructor() {
     super("Start");
@@ -84,46 +103,183 @@ export class Start extends Scene {
     });
 
     this.add
-      .text(GAME_WIDTH / 2, 830, "게임 방법", {
-        color: "#ffffff",
-        fontFamily: "Jua, sans-serif",
-        fontSize: "30px",
-      })
-      .setOrigin(0.5);
-
-    this.add
-      .text(GAME_WIDTH / 2, 895, "차례마다 화면을 눌러 구슬을 움직이세요.\n사자 구슬을 피해 마지막 구멍까지 도착하세요!", {
+      .text(GAME_WIDTH / 2, 850, "게임을 시작하거나 게임 설명을 확인하세요.", {
         color: "#c5b7d8",
         fontFamily: "Jua, sans-serif",
-        fontSize: "20px",
-        align: "center",
-        lineSpacing: 12,
+        fontSize: "22px",
       })
       .setOrigin(0.5);
 
-    const startButton = this.add
-      .rectangle(GAME_WIDTH / 2, 1030, 360, 92, 0x39d353)
-      .setInteractive({ useHandCursor: true });
+    const createButton = (
+      x: number,
+      y: number,
+      width: number,
+      height: number,
+      label: string,
+      fillColor: number,
+      textColor: string,
+      onClick: () => void
+    ) => {
+      const button = this.add.graphics();
+      const drawButton = (color: number) => {
+        button.clear();
+        button.fillStyle(color, 1);
+        button.fillRoundedRect(0, 0, width, height, 18);
+      };
+      drawButton(fillColor);
+      button.setPosition(x - width / 2, y - height / 2);
+      button.setInteractive(
+        new Phaser.Geom.Rectangle(0, 0, width, height),
+        Phaser.Geom.Rectangle.Contains
+      );
+      button.on("pointerover", () => drawButton(0x75ff79));
+      button.on("pointerout", () => drawButton(fillColor));
+      button.on("pointerdown", onClick);
 
-    this.add
-      .text(GAME_WIDTH / 2, 1030, "게임 시작  ▶", {
-        color: "#160b2c",
-        fontFamily: "Jua, sans-serif",
-        fontSize: "32px",
-        fontStyle: "bold",
-      })
-      .setOrigin(0.5);
-
-    startButton.on("pointerover", () => startButton.setFillStyle(0x75ff79));
-    startButton.on("pointerout", () => startButton.setFillStyle(0x39d353));
+      this.add
+        .text(x, y, label, {
+          color: textColor,
+          fontFamily: "Jua, sans-serif",
+          fontSize: "28px",
+          fontStyle: "bold",
+        })
+        .setOrigin(0.5);
+    };
 
     const startGame = () => this.scene.start("Game");
-    startButton.once("pointerdown", startGame);
-    this.input.keyboard?.once("keydown-ENTER", startGame);
-    this.input.keyboard?.once("keydown-SPACE", startGame);
+    createButton(174, 1030, 245, 88, "게임 시작", 0x39d353, "#160b2c", startGame);
+
+    let tutorialOpen = false;
+    let pageIndex = 0;
+    let tutorialContainer: Phaser.GameObjects.Container | undefined;
+    let pageTitle: Phaser.GameObjects.Text | undefined;
+    let pageIndicator: Phaser.GameObjects.Text | undefined;
+    let pageBody: Phaser.GameObjects.Text | undefined;
+    let previousButton: Phaser.GameObjects.Graphics | undefined;
+    let nextButton: Phaser.GameObjects.Graphics | undefined;
+
+    const closeTutorial = () => {
+      tutorialOpen = false;
+      tutorialContainer?.destroy();
+      tutorialContainer = undefined;
+    };
+
+    const createTutorialButton = (
+      x: number,
+      y: number,
+      width: number,
+      label: string,
+      color: number,
+      onClick: () => void
+    ) => {
+      const button = this.add.graphics();
+      const drawButton = (fillColor: number) => {
+        button.clear();
+        button.fillStyle(fillColor, 1);
+        button.fillRoundedRect(0, 0, width, 64, 14);
+      };
+      drawButton(color);
+      button.setPosition(x - width / 2, y - 32);
+      button.setInteractive(
+        new Phaser.Geom.Rectangle(0, 0, width, 64),
+        Phaser.Geom.Rectangle.Contains
+      );
+      button.on("pointerover", () => drawButton(0x7545a5));
+      button.on("pointerout", () => drawButton(color));
+      button.on("pointerdown", onClick);
+
+      const buttonLabel = this.add
+        .text(x, y, label, {
+          color: "#ffffff",
+          fontFamily: "Jua, sans-serif",
+          fontSize: "22px",
+          fontStyle: "bold",
+        })
+        .setOrigin(0.5);
+
+      tutorialContainer?.add([button, buttonLabel]);
+      return button;
+    };
+
+    const updateTutorialPage = () => {
+      const page = TUTORIAL_PAGES[pageIndex];
+      pageTitle?.setText(page.title);
+      pageIndicator?.setText(`${pageIndex + 1} / ${TUTORIAL_PAGES.length}`);
+      pageBody?.setText(page.body);
+      previousButton?.setAlpha(pageIndex === 0 ? 0.45 : 1);
+      nextButton?.setAlpha(pageIndex === TUTORIAL_PAGES.length - 1 ? 0.45 : 1);
+    };
+
+    const openTutorial = () => {
+      if (tutorialOpen) {
+        return;
+      }
+
+      tutorialOpen = true;
+      pageIndex = 0;
+      tutorialContainer = this.add.container(0, 0).setDepth(200);
+      const overlay = this.add
+        .rectangle(GAME_WIDTH / 2, GAME_HEIGHT / 2, GAME_WIDTH, GAME_HEIGHT, 0x090711, 0.78)
+        .setInteractive();
+      const card = this.add.graphics();
+      card.fillStyle(0x211638, 1);
+      card.fillRoundedRect(50, 365, 500, 570, 28);
+      card.lineStyle(2, 0x7545a5, 1);
+      card.strokeRoundedRect(50, 365, 500, 570, 28);
+
+      pageTitle = this.add
+        .text(GAME_WIDTH / 2, 445, "", {
+          color: "#00f0ff",
+          fontFamily: "Jua, sans-serif",
+          fontSize: "38px",
+          fontStyle: "bold",
+        })
+        .setOrigin(0.5);
+      pageIndicator = this.add
+        .text(GAME_WIDTH / 2, 500, "", {
+          color: "#ff58b8",
+          fontFamily: "Jua, sans-serif",
+          fontSize: "20px",
+        })
+        .setOrigin(0.5);
+      pageBody = this.add
+        .text(GAME_WIDTH / 2, 625, "", {
+          color: "#ffffff",
+          fontFamily: "Jua, sans-serif",
+          fontSize: "23px",
+          align: "center",
+          lineSpacing: 16,
+          wordWrap: { width: 430 },
+        })
+        .setOrigin(0.5);
+      tutorialContainer.add([overlay, card, pageTitle, pageIndicator, pageBody]);
+
+      previousButton = createTutorialButton(165, 765, 180, "이전", 0x553878, () => {
+        if (pageIndex > 0) {
+          pageIndex -= 1;
+          updateTutorialPage();
+        }
+      });
+      nextButton = createTutorialButton(435, 765, 180, "다음", 0x553878, () => {
+        if (pageIndex < TUTORIAL_PAGES.length - 1) {
+          pageIndex += 1;
+          updateTutorialPage();
+        }
+      });
+      createTutorialButton(165, 855, 180, "닫기", 0x7545a5, closeTutorial);
+      createTutorialButton(435, 855, 180, "게임 시작", 0x39d353, startGame);
+      updateTutorialPage();
+    };
+
+    createButton(426, 1030, 245, 88, "게임 설명", 0x553878, "#ffffff", openTutorial);
+    this.input.keyboard?.on("keydown-ENTER", () => {
+      if (!tutorialOpen) {
+        startGame();
+      }
+    });
 
     this.add
-      .text(GAME_WIDTH / 2, GAME_HEIGHT - 65, "클릭 또는 Enter 키를 눌러 시작", {
+      .text(GAME_WIDTH / 2, GAME_HEIGHT - 65, "버튼을 선택해 시작하세요", {
         color: "#a996c0",
         fontFamily: "Jua, sans-serif",
         fontSize: "18px",

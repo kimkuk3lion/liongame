@@ -57,7 +57,7 @@ export class Game extends Scene {
       color: "#ffffff",
       fontSize: "18px",
     }).setOrigin(0, 0.5).setDepth(100);
-    this.add.text(300, 108, "← → 조준   ·   ↑ ↓ 미세 조절   ·   Space를 눌러 힘을 모으고 떼서 발사", {
+    this.add.text(300, 108, "← → 조준   ·   ↑ ↓ 미세 조절   ·   Space를 길게 눌러 파워 조절 후 떼면 발사", {
       fontFamily: "Jua",
       color: "#e5d7f5",
       fontSize: "15px",

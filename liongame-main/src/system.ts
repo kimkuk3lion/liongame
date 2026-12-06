@@ -66,38 +66,92 @@ export class System {
     y = randomNumber(y - MOVE_RANDOM, y + MOVE_RANDOM);
     x = clamp(x, 10, GAME_WIDTH - 10);
     y = clamp(y, 10, GAME_HEIGHT - 10);
-    if (this.state !== "대기 중") {
-      throw Error("not 대기 중");
-    }
-    this.state = "이동 중";
-    const marble = this.marbles[this.turn];
-    marble.inHole = false;
-    const startX = marble.x;
-    const startY = marble.y;
     let i = 0;
     const max = 30;
-    const duration = MOVE_DURATION;
-    const f = () => {
+    let startX = 0;
+    let startY = 0;
+    this.moveWith((marble) => {
+      if (i === 0) {
+        startX = marble.x;
+        startY = marble.y;
+      }
       i += 1;
       marble.x = startX + ((x - startX) / max) * i;
       marble.y = startY + ((y - startY) / max) * i;
-      if (this.checkCollision(marble)) {
-        this.state = "대기 중";
-        this.nextTurn();
-        this.render();
-        return;
+      return i < max;
+    }, MOVE_DURATION / max);
+  }
+
+  shootMarble(angle: number, power: number) {
+    if (!Number.isFinite(angle) || !Number.isFinite(power)) {
+      throw new Error("Invalid shot angle or power");
+    }
+
+    const strength = clamp(power, 0, 1);
+    if (strength === 0) {
+      return;
+    }
+
+    let velocityX = Math.cos(angle) * MAX_SHOT_SPEED * strength;
+    let velocityY = Math.sin(angle) * MAX_SHOT_SPEED * strength;
+    const minPosition = MARBLE_RADIUS;
+    const maxX = GAME_WIDTH - MARBLE_RADIUS;
+    const maxY = GAME_HEIGHT - MARBLE_RADIUS;
+
+    this.moveWith((marble) => {
+      let nextX = marble.x + velocityX;
+      let nextY = marble.y + velocityY;
+
+      if (nextX < minPosition || nextX > maxX) {
+        velocityX *= -WALL_BOUNCE;
+        nextX = clamp(nextX, minPosition, maxX);
+      }
+      if (nextY < minPosition || nextY > maxY) {
+        velocityY *= -WALL_BOUNCE;
+        nextY = clamp(nextY, minPosition, maxY);
       }
 
-      if (i !== max) {
-        this.render();
-        setTimeout(f, duration / max);
-        return;
-      }
+      marble.x = nextX;
+      marble.y = nextY;
+      velocityX *= SHOT_FRICTION;
+      velocityY *= SHOT_FRICTION;
+
+      return Math.hypot(velocityX, velocityY) >= MIN_SHOT_SPEED;
+    }, SHOT_FRAME_DURATION);
+  }
+
+  private moveWith(advance: (marble: Marble) => boolean, interval: number) {
+    if (this.state !== "대기 중") {
+      throw Error("not 대기 중");
+    }
+
+    this.state = "이동 중";
+    const marble = this.marbles[this.turn];
+    marble.inHole = false;
+
+    const finishTurn = () => {
       this.state = "대기 중";
       this.nextTurn();
       this.render();
     };
-    f();
+
+    const step = () => {
+      const keepMoving = advance(marble);
+      if (this.checkCollision(marble)) {
+        finishTurn();
+        return;
+      }
+
+      if (!keepMoving) {
+        finishTurn();
+        return;
+      }
+
+      this.render();
+      setTimeout(step, interval);
+    };
+
+    step();
   }
 
   private nextTurn() {
@@ -185,3 +239,9 @@ function clamp(v: number, min: number, max: number) {
   }
   return v;
 }
+
+const MAX_SHOT_SPEED = 24;
+const SHOT_FRICTION = 0.94;
+const MIN_SHOT_SPEED = 0.35;
+const WALL_BOUNCE = 0.72;
+const SHOT_FRAME_DURATION = 16;

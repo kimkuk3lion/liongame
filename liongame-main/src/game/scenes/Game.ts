@@ -1,6 +1,5 @@
 import { Scene } from "phaser";
 import { System } from "../../system";
-import { MOVE_DURATION, MOVE_RANDOM } from "../../constants";
 
 // 🎨 네온 사이버펑크 4가지 색상 (혼합 없이 단색 적용)
 const MARBLE_COLORS = [
@@ -9,6 +8,11 @@ const MARBLE_COLORS = [
   0x39ff14, // 2번 구슬: 형광 라임
   0xffe600  // 3번 구슬: 네온 옐로우
 ];
+const AIM_ROTATION_SPEED = 1.8;
+const FINE_AIM_ROTATION_SPEED = 0.45;
+const POWER_CHARGE_RATE = 0.85;
+const BASE_AIM_LENGTH = 150;
+const POWER_AIM_LENGTH = 420;
 
 export class Game extends Scene {
   constructor() {
@@ -33,14 +37,84 @@ export class Game extends Scene {
     const marbleImages: Phaser.GameObjects.Image[] = []; 
     const holeImages: Phaser.GameObjects.Image[] = []; 
     const marbleLabelTexts: Phaser.GameObjects.Text[] = [];
-    const descriptionText = this.add.text(0, 0, "", {  
+    const descriptionText = this.add.text(12, 12, "", {
       fontFamily: 'Jua',
       color: "#ffffff", 
-      fontSize: 34,
+      fontSize: 20,
     });
-    const guideLine = this.add.line(0, 0, 0, 0, 0, 0, 0xff0000, 0.3);
-    guideLine.setDepth(99).setLineWidth(20, 1);
-    const cursorCircle = this.add.circle(-9990, 0, MOVE_RANDOM, 0x0000ff, 0.2).setDepth(-10);
+    const guideLine = this.add.graphics().setDepth(99);
+
+    this.add.text(30, 72, "파워", {
+      fontFamily: "Jua",
+      color: "#ffffff",
+      fontSize: "18px",
+    }).setOrigin(0, 0.5).setDepth(100);
+    const powerTrack = this.add.rectangle(300, 72, 360, 20, 0x24183c).setDepth(100);
+    powerTrack.setStrokeStyle(1, 0x9b6fc1);
+    const powerFill = this.add.graphics().setDepth(101);
+    const powerText = this.add.text(500, 72, "0%", {
+      fontFamily: "Jua",
+      color: "#ffffff",
+      fontSize: "18px",
+    }).setOrigin(0, 0.5).setDepth(100);
+    this.add.text(300, 108, "← → 조준   ·   ↑ ↓ 미세 조절   ·   Space를 눌러 힘을 모으고 떼서 발사", {
+      fontFamily: "Jua",
+      color: "#e5d7f5",
+      fontSize: "15px",
+    }).setOrigin(0.5).setDepth(100);
+
+    let aimAngle = -Math.PI / 2;
+    let power = 0;
+    let powerDirection = 1;
+    let isCharging = false;
+    let canAim = true;
+    let activeMarble: { x: number; y: number; alive: boolean } | undefined;
+
+    const getPowerColor = () => {
+      const red = Math.round(255 + (57 - 255) * power);
+      const green = Math.round(255 * power);
+      const blue = Math.round(127 + (20 - 127) * power);
+      return (red << 16) | (green << 8) | blue;
+    };
+
+    const drawPower = () => {
+      const color = getPowerColor();
+      powerFill.clear();
+      powerFill.fillStyle(color, 1);
+      powerFill.fillRoundedRect(120, 64, 360 * power, 16, 8);
+      powerText.setText(`${Math.round(power * 100)}%`);
+    };
+
+    const drawAim = (x: number, y: number) => {
+      guideLine.clear();
+      if (!canAim) {
+        return;
+      }
+
+      const color = getPowerColor();
+      const directionX = Math.cos(aimAngle);
+      const directionY = Math.sin(aimAngle);
+      const length = BASE_AIM_LENGTH + POWER_AIM_LENGTH * power;
+      const endX = x + directionX * length;
+      const endY = y + directionY * length;
+      const arrowLength = 14 + power * 8;
+      const arrowWidth = 7 + power * 5;
+
+      guideLine.lineStyle(3 + power * 5, color, 0.8 + power * 0.2);
+      guideLine.beginPath();
+      guideLine.moveTo(x, y);
+      guideLine.lineTo(endX, endY);
+      guideLine.strokePath();
+      guideLine.fillStyle(color, 1);
+      guideLine.fillTriangle(
+        endX,
+        endY,
+        endX - directionX * arrowLength - directionY * arrowWidth,
+        endY - directionY * arrowLength + directionX * arrowWidth,
+        endX - directionX * arrowLength + directionY * arrowWidth,
+        endY - directionY * arrowLength - directionX * arrowWidth
+      );
+    };
 
     let init = false;
     const system = new System(4, (args) => {
@@ -106,17 +180,16 @@ args.holes.forEach((hole) => {
 });
       }
 
-      descriptionText.setText(`턴: ${args.turn}\n상태: ${args.state}`); // 💡 턴과 상태 표시
+      descriptionText.setText(`턴: ${args.turn + 1}\n상태: ${args.state}`); // 💡 턴과 상태 표시
+      canAim = args.state === "대기 중";
 
       args.marbles.forEach((marble, i) => {
         const myTurn = i == args.turn;
         if (myTurn) {
+          activeMarble = marble;
           holeImages.forEach((hole, hole_i) => {
             const targetHole = hole_i == marble.hole;
             hole.setAlpha(targetHole ? 0.9 : 0.3);
-            if (targetHole) {
-              guideLine.setTo(marble.x, marble.y, hole.x, hole.y);
-            }
           });
         }
         const img = marbleImages[i];
@@ -140,22 +213,81 @@ args.holes.forEach((hole) => {
           return;
         }
       });
-    });
 
-    this.add.text(450, 0, system.debugInfo, { 
-    fontFamily: 'Jua', 
-    color: "#eeeeee",
-    fontSize: "20px",
+      if (activeMarble?.alive && canAim) {
+        drawAim(activeMarble.x, activeMarble.y);
+      } else {
+        guideLine.clear();
+      }
     });
 
     system.render();
 
-    this.input.on("pointerdown", (pointer: Phaser.Input.Pointer) => {
-      system.moveMarble(pointer.x, pointer.y);
-      cursorCircle.setPosition(pointer.x, pointer.y);
-      setTimeout(() => {
-        cursorCircle.setPosition(-999, 0);
-      }, MOVE_DURATION);
+    const keyboard = this.input.keyboard;
+    const cursors = keyboard?.createCursorKeys();
+
+    keyboard?.on("keydown-SPACE", () => {
+      if (!canAim || isCharging) {
+        return;
+      }
+      isCharging = true;
+      power = 0;
+      powerDirection = 1;
+      drawPower();
+    });
+
+    keyboard?.on("keyup-SPACE", () => {
+      if (!isCharging) {
+        return;
+      }
+      isCharging = false;
+      const shotPower = power;
+      power = 0;
+      powerDirection = 1;
+      drawPower();
+
+      if (canAim && shotPower > 0) {
+        canAim = false;
+        guideLine.clear();
+        system.shootMarble(aimAngle, shotPower);
+      }
+    });
+
+    this.events.on("update", (_time: number, delta: number) => {
+      if (!canAim) {
+        return;
+      }
+
+      const seconds = delta / 1000;
+      if (cursors?.left.isDown) {
+        aimAngle -= AIM_ROTATION_SPEED * seconds;
+      }
+      if (cursors?.right.isDown) {
+        aimAngle += AIM_ROTATION_SPEED * seconds;
+      }
+      if (cursors?.up.isDown) {
+        aimAngle -= FINE_AIM_ROTATION_SPEED * seconds;
+      }
+      if (cursors?.down.isDown) {
+        aimAngle += FINE_AIM_ROTATION_SPEED * seconds;
+      }
+      aimAngle = (aimAngle + Math.PI * 2) % (Math.PI * 2);
+
+      if (isCharging) {
+        power += POWER_CHARGE_RATE * seconds * powerDirection;
+        if (power >= 1) {
+          power = 1;
+          powerDirection = -1;
+        } else if (power <= 0) {
+          power = 0;
+          powerDirection = 1;
+        }
+        drawPower();
+      }
+
+      if (activeMarble?.alive) {
+        drawAim(activeMarble.x, activeMarble.y);
+      }
     });
   }
 }

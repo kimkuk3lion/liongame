@@ -165,6 +165,9 @@ export class Start extends Scene {
     let matchSubscription: (() => void) | undefined;
     let matchTimer: Phaser.Time.TimerEvent | undefined;
     let roomCodeKeyHandler: ((event: KeyboardEvent) => void) | undefined;
+    let practiceKeyDownHandler: (() => void) | undefined;
+    let practiceKeyUpHandler: (() => void) | undefined;
+    let practiceUpdateHandler: ((_time: number, delta: number) => void) | undefined;
     let tutorialButtons: Phaser.GameObjects.Graphics[] = [];
 
     const clearModeUI = () => {
@@ -177,6 +180,18 @@ export class Start extends Scene {
       if (roomCodeKeyHandler) {
         this.input.keyboard?.off("keydown", roomCodeKeyHandler);
         roomCodeKeyHandler = undefined;
+      }
+      if (practiceKeyDownHandler) {
+        this.input.keyboard?.off("keydown-SPACE", practiceKeyDownHandler);
+        practiceKeyDownHandler = undefined;
+      }
+      if (practiceKeyUpHandler) {
+        this.input.keyboard?.off("keyup-SPACE", practiceKeyUpHandler);
+        practiceKeyUpHandler = undefined;
+      }
+      if (practiceUpdateHandler) {
+        this.events.off("update", practiceUpdateHandler);
+        practiceUpdateHandler = undefined;
       }
       modeContainer?.destroy(true);
       modeContainer = undefined;
@@ -377,9 +392,12 @@ export class Start extends Scene {
     };
 
     const showMatchmaking = () => {
-      createModePanel("랜덤 매칭", "4명이 모이면 바로 시작합니다.");
+      createModePanel(
+        "랜덤 매칭",
+        "4명이 모이면 바로 시작하고, 60초 후 빈자리는 봇으로 채웁니다."
+      );
       const status = this.add
-        .text(GAME_WIDTH / 2, 600, "매칭 중... (1/4)", {
+        .text(GAME_WIDTH / 2, 555, "매칭 중... (1/4)", {
           color: "#ff58b8",
           fontFamily: "Jua, sans-serif",
           fontSize: "29px",
@@ -387,13 +405,161 @@ export class Start extends Scene {
         })
         .setOrigin(0.5);
       const countdown = this.add
-        .text(GAME_WIDTH / 2, 690, "남은 시간 60초", {
+        .text(GAME_WIDTH / 2, 615, "남은 시간 60초", {
           color: "#ffffff",
           fontFamily: "Jua, sans-serif",
           fontSize: "25px",
         })
         .setOrigin(0.5);
-      modeContainer?.add([status, countdown]);
+      const practicePanel = this.add.graphics();
+      practicePanel.fillStyle(0x160b2c, 0.9);
+      practicePanel.fillRoundedRect(48, 675, 504, 245, 20);
+      practicePanel.lineStyle(2, 0x7545a5, 0.9);
+      practicePanel.strokeRoundedRect(48, 675, 504, 245, 20);
+      practicePanel.lineStyle(1, 0x7545a5, 0.8);
+      practicePanel.lineBetween(360, 695, 360, 900);
+      const practiceTitle = this.add
+        .text(205, 710, "미니 조작 연습", {
+          color: "#00f0ff",
+          fontFamily: "Jua, sans-serif",
+          fontSize: "21px",
+          fontStyle: "bold",
+        })
+        .setOrigin(0.5);
+      const practiceHint = this.add
+        .text(205, 745, "← → 조준  ·  Space 길게 눌러 파워", {
+          color: "#c5b7d8",
+          fontFamily: "Jua, sans-serif",
+          fontSize: "14px",
+        })
+        .setOrigin(0.5);
+      const aimLine = this.add.graphics().setDepth(151);
+      const practiceMarble = this.add.circle(205, 820, 15, 0x00f0ff).setDepth(152);
+      practiceMarble.setStrokeStyle(3, 0xffffff, 0.9);
+      const powerTrack = this.add.rectangle(205, 875, 210, 14, 0x24183c).setDepth(152);
+      powerTrack.setStrokeStyle(1, 0x9b6fc1);
+      const powerFill = this.add.graphics().setDepth(153);
+      const practicePowerText = this.add
+        .text(205, 899, "0%", {
+          color: "#ffffff",
+          fontFamily: "Jua, sans-serif",
+          fontSize: "15px",
+        })
+        .setOrigin(0.5);
+      const tipText = this.add
+        .text(455, 810, "", {
+          color: "#ffffff",
+          fontFamily: "Jua, sans-serif",
+          fontSize: "16px",
+          align: "center",
+          lineSpacing: 7,
+          wordWrap: { width: 155 },
+        })
+        .setOrigin(0.5);
+      modeContainer?.add([
+        status,
+        countdown,
+        practicePanel,
+        practiceTitle,
+        practiceHint,
+        aimLine,
+        practiceMarble,
+        powerTrack,
+        powerFill,
+        practicePowerText,
+        tipText,
+      ]);
+
+      const practiceKeys = this.input.keyboard?.createCursorKeys();
+      let practiceAngle = -Math.PI / 2;
+      let practicePower = 0;
+      let powerDirection = 1;
+      let isCharging = false;
+      const drawPractice = () => {
+        aimLine.clear();
+        const directionX = Math.cos(practiceAngle);
+        const directionY = Math.sin(practiceAngle);
+        const length = 65 + practicePower * 100;
+        const endX = 205 + directionX * length;
+        const endY = 820 + directionY * length;
+        const color = Phaser.Display.Color.GetColor(
+          255 - Math.round(198 * practicePower),
+          255 - Math.round(255 * practicePower),
+          255 - Math.round(235 * practicePower)
+        );
+        aimLine.lineStyle(3 + practicePower * 4, color, 0.95);
+        aimLine.beginPath();
+        aimLine.moveTo(205, 820);
+        aimLine.lineTo(endX, endY);
+        aimLine.strokePath();
+        aimLine.fillStyle(color, 1);
+        aimLine.fillTriangle(
+          endX,
+          endY,
+          endX - directionX * 13 - directionY * 7,
+          endY - directionY * 13 + directionX * 7,
+          endX - directionX * 13 + directionY * 7,
+          endY - directionY * 13 - directionX * 7
+        );
+        powerFill.clear();
+        powerFill.fillStyle(color, 1);
+        powerFill.fillRoundedRect(101, 868, 208 * practicePower, 14, 7);
+        practicePowerText.setText(`${Math.round(practicePower * 100)}%`);
+      };
+      drawPractice();
+
+      let tipIndex = 0;
+      const tips = [
+        "턴 제한 15초\n5초 이하에는 빨간색으로 깜빡여요.",
+        "구멍 6개 · 경로 7개\n1→2→3→4→3→5→3→6",
+        "상대 구슬을 맞히면 알까기!\n구멍 안 구슬은 안전해요.",
+        "6번 구멍에 도착하면 사자!\n상대를 모두 탈락시키면 승리해요.",
+      ];
+      const showTip = () => {
+        tipText.setText(tips[tipIndex]);
+      };
+      showTip();
+      createModeButton(455, 718, "다음 팁", 0x553878, () => {
+        tipIndex = (tipIndex + 1) % tips.length;
+        showTip();
+      }, 150, 48);
+
+      practiceKeyDownHandler = () => {
+        if (isCharging) {
+          return;
+        }
+        isCharging = true;
+        practicePower = 0;
+        powerDirection = 1;
+        drawPractice();
+      };
+      practiceKeyUpHandler = () => {
+        isCharging = false;
+      };
+      practiceUpdateHandler = (_time, delta) => {
+        const seconds = delta / 1000;
+        if (practiceKeys?.left.isDown) {
+          practiceAngle -= 1.8 * seconds;
+        }
+        if (practiceKeys?.right.isDown) {
+          practiceAngle += 1.8 * seconds;
+        }
+        if (isCharging) {
+          practicePower += 0.85 * seconds * powerDirection;
+          if (practicePower >= 1) {
+            practicePower = 1;
+            powerDirection = -1;
+          } else if (practicePower <= 0) {
+            practicePower = 0;
+            powerDirection = 1;
+          }
+        }
+        drawPractice();
+      };
+      this.input.keyboard?.on("keydown-SPACE", practiceKeyDownHandler);
+      this.input.keyboard?.on("keyup-SPACE", practiceKeyUpHandler);
+      this.events.on("update", practiceUpdateHandler);
+
       let remaining = 60;
       let matchComplete = false;
       const unsubscribeMatch = network.startMatchmaking((playerCount) => {
@@ -422,7 +588,7 @@ export class Start extends Scene {
           },
         });
       }
-      createModeButton(300, 945, "취소", 0x553878, showModeMenu, 250, 72);
+      createModeButton(300, 975, "취소", 0x553878, showModeMenu, 250, 64);
     };
 
     const startGame = () => {

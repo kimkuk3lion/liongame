@@ -1,5 +1,11 @@
 import { Scene } from "phaser";
 import { GAME_HEIGHT, GAME_WIDTH } from "../../constants";
+import {
+  GameSetup,
+  matchmakingGameSetup,
+  network,
+  soloGameSetup,
+} from "../network";
 
 const TUTORIAL_PAGES = [
   {
@@ -146,9 +152,6 @@ export class Start extends Scene {
         .setOrigin(0.5);
     };
 
-    const startGame = () => this.scene.start("Game");
-    createButton(174, 1030, 245, 88, "게임 시작", 0x39d353, "#160b2c", startGame);
-
     let tutorialOpen = false;
     let pageIndex = 0;
     let tutorialContainer: Phaser.GameObjects.Container | undefined;
@@ -157,11 +160,289 @@ export class Start extends Scene {
     let pageBody: Phaser.GameObjects.Text | undefined;
     let previousButton: Phaser.GameObjects.Graphics | undefined;
     let nextButton: Phaser.GameObjects.Graphics | undefined;
+    let modeContainer: Phaser.GameObjects.Container | undefined;
+    let roomSubscription: (() => void) | undefined;
+    let matchSubscription: (() => void) | undefined;
+    let matchTimer: Phaser.Time.TimerEvent | undefined;
+    let roomCodeKeyHandler: ((event: KeyboardEvent) => void) | undefined;
+    let tutorialButtons: Phaser.GameObjects.Graphics[] = [];
+
+    const clearModeUI = () => {
+      roomSubscription?.();
+      roomSubscription = undefined;
+      matchSubscription?.();
+      matchSubscription = undefined;
+      matchTimer?.remove(false);
+      matchTimer = undefined;
+      if (roomCodeKeyHandler) {
+        this.input.keyboard?.off("keydown", roomCodeKeyHandler);
+        roomCodeKeyHandler = undefined;
+      }
+      modeContainer?.destroy(true);
+      modeContainer = undefined;
+    };
+
+    const launchGame = (setup: GameSetup) => {
+      clearModeUI();
+      this.scene.start("Game", setup);
+    };
+
+    const createModeButton = (
+      x: number,
+      y: number,
+      label: string,
+      color: number,
+      onClick: () => void,
+      width = 390,
+      height = 82
+    ) => {
+      if (!modeContainer) {
+        return;
+      }
+      const button = this.add.graphics();
+      const drawButton = (fillColor: number) => {
+        button.clear();
+        button.fillStyle(fillColor, 1);
+        button.fillRoundedRect(0, 0, width, height, 18);
+      };
+      drawButton(color);
+      button.setPosition(x - width / 2, y - height / 2);
+      button.setInteractive(
+        new Phaser.Geom.Rectangle(0, 0, width, height),
+        Phaser.Geom.Rectangle.Contains
+      );
+      button.on("pointerover", () => drawButton(0x75ff79));
+      button.on("pointerout", () => drawButton(color));
+      button.on("pointerdown", onClick);
+      const text = this.add
+        .text(x, y, label, {
+          color: "#ffffff",
+          fontFamily: "Jua, sans-serif",
+          fontSize: "27px",
+          fontStyle: "bold",
+        })
+        .setOrigin(0.5);
+      modeContainer.add([button, text]);
+    };
+
+    const createModePanel = (title: string, subtitle: string) => {
+      clearModeUI();
+      modeContainer = this.add.container(0, 0).setDepth(150);
+      const overlay = this.add
+        .rectangle(GAME_WIDTH / 2, GAME_HEIGHT / 2, GAME_WIDTH, GAME_HEIGHT, 0x090711, 0.78)
+        .setInteractive();
+      const card = this.add.graphics();
+      card.fillStyle(0x211638, 1);
+      card.fillRoundedRect(38, 315, 524, 720, 30);
+      card.lineStyle(2, 0x7545a5, 1);
+      card.strokeRoundedRect(38, 315, 524, 720, 30);
+      const heading = this.add
+        .text(GAME_WIDTH / 2, 390, title, {
+          color: "#00f0ff",
+          fontFamily: "Jua, sans-serif",
+          fontSize: "37px",
+          fontStyle: "bold",
+        })
+        .setOrigin(0.5);
+      const caption = this.add
+        .text(GAME_WIDTH / 2, 445, subtitle, {
+          color: "#c5b7d8",
+          fontFamily: "Jua, sans-serif",
+          fontSize: "19px",
+          align: "center",
+          wordWrap: { width: 450 },
+        })
+        .setOrigin(0.5);
+      modeContainer.add([overlay, card, heading, caption]);
+    };
+
+    const showModeMenu = () => {
+      createModePanel("게임 모드 선택", "원하는 방식으로 사자 구슬 게임을 시작하세요.");
+      createModeButton(300, 555, "솔로", 0x39d353, () => launchGame(soloGameSetup()));
+      createModeButton(300, 665, "방 만들기", 0x7545a5, () => {
+        const room = network.createRoom();
+        showRoomLobby(room.code, 0);
+      });
+      createModeButton(300, 775, "방 찾기", 0x553878, showRoomSearch);
+      createModeButton(300, 885, "랜덤 매칭", 0xff007f, showMatchmaking);
+      createModeButton(300, 990, "돌아가기", 0x553878, clearModeUI, 250, 64);
+    };
+
+    const showRoomSearch = () => {
+      createModePanel("방 찾기", "친구에게 받은 6자리 방 코드를 입력하세요.");
+      let roomCode = "";
+      let fieldFocused = false;
+      const field = this.add.graphics();
+      const drawField = () => {
+        field.clear();
+        field.fillStyle(0x160b2c, 1);
+        field.fillRoundedRect(0, 0, 390, 76, 14);
+        field.lineStyle(2, fieldFocused ? 0x00f0ff : 0x7545a5, 1);
+        field.strokeRoundedRect(0, 0, 390, 76, 14);
+      };
+      drawField();
+      field.setPosition(105, 570);
+      field.setInteractive(
+        new Phaser.Geom.Rectangle(0, 0, 390, 76),
+        Phaser.Geom.Rectangle.Contains
+      );
+      const valueText = this.add
+        .text(GAME_WIDTH / 2, 608, "방 코드 입력", {
+          color: "#a996c0",
+          fontFamily: "Jua, sans-serif",
+          fontSize: "27px",
+          letterSpacing: 4,
+        })
+        .setOrigin(0.5);
+      const errorText = this.add
+        .text(GAME_WIDTH / 2, 825, "", {
+          color: "#ff58b8",
+          fontFamily: "Jua, sans-serif",
+          fontSize: "19px",
+          align: "center",
+        })
+        .setOrigin(0.5);
+      modeContainer?.add([field, valueText, errorText]);
+
+      const joinRoom = () => {
+        try {
+          const playerIndex = network.joinRoom(roomCode.trim());
+          showRoomLobby(roomCode.trim().toUpperCase(), playerIndex);
+        } catch (error) {
+          errorText.setText(error instanceof Error ? error.message : "방에 입장할 수 없습니다.");
+        }
+      };
+      field.on("pointerdown", () => {
+        fieldFocused = true;
+        drawField();
+        valueText.setColor("#ffffff");
+      });
+      roomCodeKeyHandler = (event: KeyboardEvent) => {
+        if (!fieldFocused) {
+          return;
+        }
+        if (event.key === "Backspace") {
+          roomCode = roomCode.slice(0, -1);
+        } else if (event.key === "Enter") {
+          joinRoom();
+          return;
+        } else if (/^[a-zA-Z0-9]$/.test(event.key) && roomCode.length < 6) {
+          roomCode += event.key.toUpperCase();
+        } else {
+          return;
+        }
+        valueText.setText(roomCode || "방 코드 입력");
+        valueText.setColor(roomCode ? "#ffffff" : "#a996c0");
+        errorText.setText("");
+      };
+      this.input.keyboard?.on("keydown", roomCodeKeyHandler);
+      createModeButton(300, 730, "입장", 0x39d353, joinRoom, 250, 72);
+      createModeButton(300, 945, "뒤로", 0x553878, showModeMenu, 250, 64);
+    };
+
+    const showRoomLobby = (code: string, localPlayer: number) => {
+      createModePanel("대기실", `방 코드  ${code}`);
+      const slots = [0, 1, 2, 3].map((index) =>
+        this.add
+          .text(GAME_WIDTH / 2, 535 + index * 90, "", {
+            color: "#ffffff",
+            fontFamily: "Jua, sans-serif",
+            fontSize: "25px",
+            align: "center",
+          })
+          .setOrigin(0.5)
+      );
+      modeContainer?.add(slots);
+      roomSubscription = network.subscribeToRoom(code, (room) => {
+        slots.forEach((slot, index) => {
+          slot.setText(`P${index + 1}  ·  ${room.players[index] ?? "대기 중"}`);
+          slot.setColor(room.players[index] ? "#00f0ff" : "#a996c0");
+        });
+      });
+      createModeButton(300, 945, "게임 시작", 0x39d353, () => {
+        try {
+          launchGame(network.startRoom(code, localPlayer));
+        } catch (error) {
+          const message = error instanceof Error ? error.message : "게임을 시작할 수 없습니다.";
+          slots[3]?.setText(message);
+          slots[3]?.setColor("#ff58b8");
+        }
+      }, 250, 72);
+      createModeButton(300, 1025, "나가기", 0x553878, () => {
+        roomSubscription?.();
+        roomSubscription = undefined;
+        network.leaveRoom(code, localPlayer);
+        showModeMenu();
+      }, 250, 64);
+    };
+
+    const showMatchmaking = () => {
+      createModePanel("랜덤 매칭", "4명이 모이면 바로 시작합니다.");
+      const status = this.add
+        .text(GAME_WIDTH / 2, 600, "매칭 중... (1/4)", {
+          color: "#ff58b8",
+          fontFamily: "Jua, sans-serif",
+          fontSize: "29px",
+          fontStyle: "bold",
+        })
+        .setOrigin(0.5);
+      const countdown = this.add
+        .text(GAME_WIDTH / 2, 690, "남은 시간 60초", {
+          color: "#ffffff",
+          fontFamily: "Jua, sans-serif",
+          fontSize: "25px",
+        })
+        .setOrigin(0.5);
+      modeContainer?.add([status, countdown]);
+      let remaining = 60;
+      let matchComplete = false;
+      const unsubscribeMatch = network.startMatchmaking((playerCount) => {
+        status.setText(`매칭 중... (${Math.min(4, playerCount)}/4)`);
+        if (playerCount >= 4) {
+          matchComplete = true;
+          launchGame(matchmakingGameSetup(playerCount));
+        }
+      });
+      if (matchComplete) {
+        unsubscribeMatch();
+      } else {
+        matchSubscription = unsubscribeMatch;
+        matchTimer = this.time.addEvent({
+          delay: 1000,
+          repeat: 59,
+          callback: () => {
+            remaining -= 1;
+            countdown.setText(`남은 시간 ${remaining}초`);
+            if (remaining <= 5) {
+              countdown.setColor("#ff3355");
+            }
+            if (remaining === 0) {
+              launchGame(matchmakingGameSetup());
+            }
+          },
+        });
+      }
+      createModeButton(300, 945, "취소", 0x553878, showModeMenu, 250, 72);
+    };
+
+    const startGame = () => {
+      if (tutorialOpen) {
+        closeTutorial();
+      }
+      showModeMenu();
+    };
 
     const closeTutorial = () => {
       tutorialOpen = false;
-      tutorialContainer?.destroy();
+      tutorialButtons.forEach((button) => button.disableInteractive());
+      tutorialButtons = [];
+      tutorialContainer?.destroy(true);
       tutorialContainer = undefined;
+      pageTitle = undefined;
+      pageIndicator = undefined;
+      pageBody = undefined;
+      previousButton = undefined;
+      nextButton = undefined;
     };
 
     const createTutorialButton = (
@@ -198,6 +479,7 @@ export class Start extends Scene {
         .setOrigin(0.5);
 
       tutorialContainer?.add([button, buttonLabel]);
+      tutorialButtons.push(button);
       return button;
     };
 
@@ -271,9 +553,10 @@ export class Start extends Scene {
       updateTutorialPage();
     };
 
+    createButton(174, 1030, 245, 88, "게임 시작", 0x39d353, "#160b2c", startGame);
     createButton(426, 1030, 245, 88, "게임 설명", 0x553878, "#ffffff", openTutorial);
     this.input.keyboard?.on("keydown-ENTER", () => {
-      if (!tutorialOpen) {
+      if (!tutorialOpen && !modeContainer) {
         startGame();
       }
     });

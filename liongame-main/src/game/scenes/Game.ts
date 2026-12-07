@@ -1,5 +1,6 @@
 import { Scene } from "phaser";
 import { System } from "../../system";
+import { GameSetup, network, soloGameSetup } from "../network";
 
 // 🎨 네온 사이버펑크 4가지 색상 (혼합 없이 단색 적용)
 const MARBLE_COLORS = [
@@ -27,7 +28,7 @@ export class Game extends Scene {
     this.load.image("cursor", "cursor.png");
   }
 
-  create() {
+  create(setup: GameSetup = soloGameSetup()) {
     // 🌌 네온 우주 그라데이션 배경
     const bg = this.add.graphics();
     bg.fillGradientStyle(0x2b1055, 0x2b1055, 0x7597de, 0x7597de, 1);
@@ -43,6 +44,15 @@ export class Game extends Scene {
       fontSize: 20,
     });
     const guideLine = this.add.graphics().setDepth(99);
+    const turnTimerText = this.add
+      .text(300, 32, "15", {
+        fontFamily: "Jua",
+        color: "#ffffff",
+        fontSize: "30px",
+        fontStyle: "bold",
+      })
+      .setOrigin(0.5)
+      .setDepth(100);
 
     this.add.text(30, 72, "파워", {
       fontFamily: "Jua",
@@ -67,8 +77,14 @@ export class Game extends Scene {
     let power = 0;
     let powerDirection = 1;
     let isCharging = false;
-    let canAim = true;
-    let activeMarble: { x: number; y: number; alive: boolean } | undefined;
+    let canAim = false;
+    let activeMarble: { x: number; y: number; alive: boolean; hole: number; lion: boolean } | undefined;
+    let currentTurn = -1;
+    let turnTimeRemaining = 15;
+    let turnTimerActive = false;
+    let botTurn = -1;
+    let botThinkTimer: Phaser.Time.TimerEvent | undefined;
+    let shotSubscription: (() => void) | undefined;
 
     const getPowerColor = () => {
       const red = Math.round(255 + (57 - 255) * power);
@@ -181,7 +197,20 @@ args.holes.forEach((hole) => {
       }
 
       descriptionText.setText(`턴: ${args.turn + 1}\n상태: ${args.state}`); // 💡 턴과 상태 표시
-      canAim = args.state === "대기 중";
+      if (currentTurn !== args.turn) {
+        currentTurn = args.turn;
+        turnTimeRemaining = 15;
+        botThinkTimer?.remove(false);
+        botThinkTimer = undefined;
+        botTurn = -1;
+      }
+      const currentPlayerIsLocal =
+        setup.localPlayer < 0
+          ? setup.playerKinds[args.turn] === "human"
+          : args.turn === setup.localPlayer;
+      const isIdle = args.state === "대기 중";
+      turnTimerActive = isIdle;
+      canAim = isIdle && currentPlayerIsLocal && setup.playerKinds[args.turn] === "human";
 
       args.marbles.forEach((marble, i) => {
         const myTurn = i == args.turn;
@@ -219,7 +248,67 @@ args.holes.forEach((hole) => {
       } else {
         guideLine.clear();
       }
+
+      if (isIdle && setup.playerKinds[args.turn] === "bot" && botTurn !== args.turn) {
+        botTurn = args.turn;
+        descriptionText.setText(`턴: ${args.turn + 1}\n상태: AI 조준 중`);
+        botThinkTimer = this.time.delayedCall(1000, () => {
+          if (currentTurn !== args.turn || !turnTimerActive) {
+            return;
+          }
+          const marble = args.marbles[args.turn];
+          if (!marble?.alive) {
+            system.passTurn();
+            return;
+          }
+          let target: { x: number; y: number } | undefined;
+          if (!marble.lion) {
+            target = args.holes[marble.hole];
+          } else {
+            target = args.marbles
+              .filter((other) => other.alive && !other.inHole && other.id !== marble.id)
+              .sort(
+                (a, b) =>
+                  Math.hypot(a.x - marble.x, a.y - marble.y) -
+                  Math.hypot(b.x - marble.x, b.y - marble.y)
+              )[0];
+          }
+          if (!target) {
+            system.passTurn();
+            return;
+          }
+          const distance = Math.hypot(target.x - marble.x, target.y - marble.y);
+          const angle = Math.atan2(target.y - marble.y, target.x - marble.x);
+          const shotPower = Phaser.Math.Clamp(distance / 400, 0.2, 1);
+          turnTimerActive = false;
+          shoot(angle, shotPower);
+        });
+      }
     });
+
+    if (setup.roomCode) {
+      shotSubscription = network.subscribeToShots(setup.roomCode, (action) => {
+        if (
+          action.playerIndex !== setup.localPlayer &&
+          action.playerIndex === currentTurn &&
+          turnTimerActive
+        ) {
+          turnTimerActive = false;
+          system.shootMarble(action.angle, action.power);
+        }
+      });
+    }
+
+    const shoot = (angle: number, shotPower: number) => {
+      if (setup.roomCode && setup.playerKinds[currentTurn] === "human") {
+        network.publishShot(setup.roomCode, {
+          playerIndex: currentTurn,
+          angle,
+          power: shotPower,
+        });
+      }
+      system.shootMarble(angle, shotPower);
+    };
 
     system.render();
 
@@ -249,11 +338,31 @@ args.holes.forEach((hole) => {
       if (canAim && shotPower > 0) {
         canAim = false;
         guideLine.clear();
-        system.shootMarble(aimAngle, shotPower);
+        shoot(aimAngle, shotPower);
       }
     });
 
     this.events.on("update", (_time: number, delta: number) => {
+      if (turnTimerActive) {
+        turnTimeRemaining = Math.max(0, turnTimeRemaining - delta / 1000);
+        turnTimerText.setText(`${Math.ceil(turnTimeRemaining)}`);
+        if (turnTimeRemaining <= 5) {
+          turnTimerText.setColor("#ff3355");
+          turnTimerText.setAlpha(Math.floor(_time / 250) % 2 === 0 ? 1 : 0.35);
+        } else {
+          turnTimerText.setColor("#ffffff");
+          turnTimerText.setAlpha(1);
+        }
+        if (turnTimeRemaining === 0) {
+          turnTimerActive = false;
+          botThinkTimer?.remove(false);
+          botThinkTimer = undefined;
+          isCharging = false;
+          canAim = false;
+          system.passTurn();
+        }
+      }
+
       if (!canAim) {
         return;
       }
@@ -288,6 +397,11 @@ args.holes.forEach((hole) => {
       if (activeMarble?.alive) {
         drawAim(activeMarble.x, activeMarble.y);
       }
+    });
+
+    this.events.once("shutdown", () => {
+      botThinkTimer?.remove(false);
+      shotSubscription?.();
     });
   }
 }

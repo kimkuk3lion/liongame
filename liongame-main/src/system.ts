@@ -120,6 +120,14 @@ export class System {
     }, SHOT_FRAME_DURATION);
   }
 
+  passTurn() {
+    if (this.state !== "대기 중") {
+      return;
+    }
+    this.nextTurn();
+    this.render();
+  }
+
   private moveWith(advance: (marble: Marble) => boolean, interval: number) {
     if (this.state !== "대기 중") {
       throw Error("not 대기 중");

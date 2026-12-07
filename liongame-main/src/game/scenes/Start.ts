@@ -10,7 +10,7 @@ import {
 const TUTORIAL_PAGES = [
   {
     title: "조작 방법",
-    body: "좌/우 방향키(ArrowLeft, ArrowRight)로 발사 각도를 조절하고,\n스페이스바(Space)를 길게 눌러 파워 게이지를 조절한 뒤\n떼면 구슬이 발사됩니다.",
+    body: "좌/우 방향키(ArrowLeft, ArrowRight)로 발사 각도를 조절하고,\n스페이스바(Space)를 길게 눌러 파워 게이지를 조절한 뒤\n떼면 구슬이 발사됩니다.\n모바일은 화면 하단의 ◀/▶ 및 원형 파워 버튼을 사용하세요.",
   },
   {
     title: "승리 목표",

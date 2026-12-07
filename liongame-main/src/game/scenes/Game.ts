@@ -85,6 +85,11 @@ export class Game extends Scene {
     let botTurn = -1;
     let botThinkTimer: Phaser.Time.TimerEvent | undefined;
     let shotSubscription: (() => void) | undefined;
+    const touchAimPresses = new Map<number, "left" | "right">();
+    let virtualPowerPointerId: number | undefined;
+    let leftAimButton: Phaser.GameObjects.Graphics | undefined;
+    let rightAimButton: Phaser.GameObjects.Graphics | undefined;
+    let powerButton: Phaser.GameObjects.Graphics | undefined;
 
     const getPowerColor = () => {
       const red = Math.round(255 + (57 - 255) * power);
@@ -99,6 +104,11 @@ export class Game extends Scene {
       powerFill.fillStyle(color, 1);
       powerFill.fillRoundedRect(120, 64, 360 * power, 16, 8);
       powerText.setText(`${Math.round(power * 100)}%`);
+      powerButton?.clear();
+      powerButton?.fillStyle(color, 0.18 + power * 0.3);
+      powerButton?.fillCircle(42, 42, 42);
+      powerButton?.lineStyle(3 + power * 4, color, 0.85 + power * 0.15);
+      powerButton?.strokeCircle(42, 42, 42);
     };
 
     const drawAim = (x: number, y: number) => {
@@ -211,6 +221,18 @@ args.holes.forEach((hole) => {
       const isIdle = args.state === "대기 중";
       turnTimerActive = isIdle;
       canAim = isIdle && currentPlayerIsLocal && setup.playerKinds[args.turn] === "human";
+      if (!canAim) {
+        touchAimPresses.clear();
+        leftAimButton?.setAlpha(1);
+        rightAimButton?.setAlpha(1);
+        virtualPowerPointerId = undefined;
+        if (isCharging) {
+          isCharging = false;
+          power = 0;
+          powerDirection = 1;
+          drawPower();
+        }
+      }
 
       args.marbles.forEach((marble, i) => {
         const myTurn = i == args.turn;
@@ -314,8 +336,7 @@ args.holes.forEach((hole) => {
 
     const keyboard = this.input.keyboard;
     const cursors = keyboard?.createCursorKeys();
-
-    keyboard?.on("keydown-SPACE", () => {
+    const beginCharging = () => {
       if (!canAim || isCharging) {
         return;
       }
@@ -323,9 +344,8 @@ args.holes.forEach((hole) => {
       power = 0;
       powerDirection = 1;
       drawPower();
-    });
-
-    keyboard?.on("keyup-SPACE", () => {
+    };
+    const finishCharging = (fire: boolean) => {
       if (!isCharging) {
         return;
       }
@@ -335,12 +355,118 @@ args.holes.forEach((hole) => {
       powerDirection = 1;
       drawPower();
 
-      if (canAim && shotPower > 0) {
+      if (fire && canAim && shotPower > 0) {
         canAim = false;
         guideLine.clear();
         shoot(aimAngle, shotPower);
       }
-    });
+    };
+    const drawAimButton = (button: Phaser.GameObjects.Graphics, color: number) => {
+      button.clear();
+      button.fillStyle(color, 0.24);
+      button.fillRoundedRect(0, 0, 58, 58, 18);
+      button.lineStyle(2, color, 0.9);
+      button.strokeRoundedRect(0, 0, 58, 58, 18);
+    };
+    const createAimButton = (x: number, label: string, color: number) => {
+      const button = this.add.graphics().setPosition(x - 29, this.scale.height - 77).setDepth(110);
+      drawAimButton(button, color);
+      button.setInteractive(
+        new Phaser.Geom.Rectangle(0, 0, 58, 58),
+        Phaser.Geom.Rectangle.Contains
+      );
+      this.add
+        .text(x, this.scale.height - 48, label, {
+          color: "#ffffff",
+          fontFamily: "Jua, sans-serif",
+          fontSize: "27px",
+          fontStyle: "bold",
+        })
+        .setOrigin(0.5)
+        .setDepth(111);
+      return button;
+    };
+
+    leftAimButton = createAimButton(43, "◀", 0xff007f);
+    rightAimButton = createAimButton(113, "▶", 0x00f0ff);
+    const powerButtonX = this.scale.width - 55;
+    const powerButtonY = this.scale.height - 52;
+    powerButton = this.add
+      .graphics()
+      .setPosition(this.scale.width - 97, this.scale.height - 94)
+      .setDepth(110)
+      .setInteractive(
+        new Phaser.Geom.Rectangle(0, 0, 84, 84),
+        Phaser.Geom.Rectangle.Contains
+      );
+    if (powerButton.input) {
+      powerButton.input.cursor = "pointer";
+    }
+    const powerButtonLabel = this.add
+      .text(powerButtonX, powerButtonY, "파워", {
+        color: "#ffffff",
+        fontFamily: "Jua, sans-serif",
+        fontSize: "19px",
+        fontStyle: "bold",
+      })
+      .setOrigin(0.5)
+      .setDepth(111);
+    powerButtonLabel.disableInteractive();
+    drawPower();
+
+    const onAimPointerDown = (
+      direction: "left" | "right",
+      button: Phaser.GameObjects.Graphics
+    ) => (pointer: Phaser.Input.Pointer) => {
+      if (!canAim) {
+        return;
+      }
+      touchAimPresses.set(pointer.id, direction);
+      button.setAlpha(0.72);
+    };
+    const releaseAimPointer = (pointer: Phaser.Input.Pointer) => {
+      const direction = touchAimPresses.get(pointer.id);
+      if (!direction) {
+        return;
+      }
+      touchAimPresses.delete(pointer.id);
+      (direction === "left" ? leftAimButton : rightAimButton)?.setAlpha(1);
+    };
+    const onPowerPointerDown = (pointer: Phaser.Input.Pointer) => {
+      console.log("[power down]", { canAim, isCharging, turn: currentTurn });
+      if (!canAim || virtualPowerPointerId !== undefined) {
+        return;
+      }
+      virtualPowerPointerId = pointer.id;
+      beginCharging();
+    };
+    const onPowerPointerOut = (pointer: Phaser.Input.Pointer) => {
+      if (virtualPowerPointerId !== pointer.id) {
+        return;
+      }
+      virtualPowerPointerId = undefined;
+      finishCharging(false);
+    };
+    const onPointerUp = (pointer: Phaser.Input.Pointer) => {
+      releaseAimPointer(pointer);
+      if (virtualPowerPointerId === pointer.id) {
+        virtualPowerPointerId = undefined;
+        finishCharging(true);
+      }
+    };
+    leftAimButton.on("pointerdown", onAimPointerDown("left", leftAimButton));
+    leftAimButton.on("pointerout", releaseAimPointer);
+    rightAimButton.on("pointerdown", onAimPointerDown("right", rightAimButton));
+    rightAimButton.on("pointerout", releaseAimPointer);
+    powerButton.on("pointerdown", onPowerPointerDown);
+    powerButton.on("pointerout", onPowerPointerOut);
+    this.input.on("pointerup", onPointerUp);
+    this.input.on("pointerupoutside", onPointerUp);
+
+    const onSpaceDown = () => beginCharging();
+    const onSpaceUp = () => finishCharging(true);
+    keyboard?.on("keydown-SPACE", onSpaceDown);
+    keyboard?.on("keyup-SPACE", onSpaceUp);
 
     this.events.on("update", (_time: number, delta: number) => {
       if (turnTimerActive) {
@@ -368,10 +494,16 @@ args.holes.forEach((hole) => {
       }
 
       const seconds = delta / 1000;
-      if (cursors?.left.isDown) {
+      const leftHeld =
+        cursors?.left.isDown ||
+        [...touchAimPresses.values()].includes("left");
+      const rightHeld =
+        cursors?.right.isDown ||
+        [...touchAimPresses.values()].includes("right");
+      if (leftHeld) {
         aimAngle -= AIM_ROTATION_SPEED * seconds;
       }
-      if (cursors?.right.isDown) {
+      if (rightHeld) {
         aimAngle += AIM_ROTATION_SPEED * seconds;
       }
       if (cursors?.up.isDown) {
@@ -402,6 +534,10 @@ args.holes.forEach((hole) => {
     this.events.once("shutdown", () => {
       botThinkTimer?.remove(false);
       shotSubscription?.();
+      this.input.off("pointerup", onPointerUp);
+      this.input.off("pointerupoutside", onPointerUp);
+      keyboard?.off("keydown-SPACE", onSpaceDown);
+      keyboard?.off("keyup-SPACE", onSpaceUp);
     });
   }
 }

@@ -1,3 +1,5 @@
+import { remote, type Payload } from "../remote";
+import type { RenderArgs } from "../../system";
 
 import { Scene } from "phaser";
 import { System } from "../../system";
@@ -36,6 +38,20 @@ export class Game extends Scene {
   }
 
   create(setup: GameSetup = soloGameSetup()) {
+    const online = setup.remote === true;
+    const host = online && remote.isHost;
+    let hostReady = false;
+    let remoteOff: (() => void) | undefined;
+    let syncTimer: ReturnType<typeof setInterval> | undefined;
+    let latestRender: RenderArgs | undefined;
+    let seq = remote.snapshot?.frame?.seq ?? 0;
+    let token = remote.snapshot?.frame?.token ?? 0;
+    let lastTurn = -1;
+    let resultTitle = '';
+    let publishing = false;
+    let shotPending = false;
+    const connectionText = this.add.text(410, 205, '', { fontSize: '16px', color: '#ffcc00', align: 'center', wordWrap: { width: 320 } }).setOrigin(0.5).setDepth(250);
+    const authority = () => !online || (host && hostReady && remote.healthy && remote.snapshot?.meta.session === remote.session);
     // 배경
     const bg = this.add.graphics();
     bg.fillGradientStyle(
@@ -50,6 +66,7 @@ export class Game extends Scene {
 
     const marbleImages: Phaser.GameObjects.Image[] = [];
     const holeImages: Phaser.GameObjects.Image[] = [];
+    const marbleNameTexts: Phaser.GameObjects.Text[] = [];
     const marbleLabelTexts: Phaser.GameObjects.Text[] = [];
 
     // 추가된 그래픽 객체
@@ -263,6 +280,7 @@ export class Game extends Scene {
         return;
       }
 
+      resultTitle = title;
       gameOver = true;
       turnTimerActive = false;
       canAim = false;
@@ -393,7 +411,8 @@ export class Game extends Scene {
         ...rows,
         ...createModalButton(185, "다시 하기", 0x7545a5, () => {
           cleanupForExit();
-          this.scene.start("Game", setup);
+          if (online) { void remote.leave().catch(() => undefined); this.scene.start("Start"); }
+          else this.scene.start("Game", setup);
         }),
         ...createModalButton(415, "시작 화면", 0x553878, () => {
           cleanupForExit();
@@ -477,6 +496,8 @@ export class Game extends Scene {
 
       shotSubscription?.();
       shotSubscription = undefined;
+      remoteOff?.(); clearInterval(syncTimer); system.dispose();
+      if (online) void remote.leave().catch(() => remote.detach());
     };
 
     startButton.on("pointerdown", () => {
@@ -561,6 +582,9 @@ export class Game extends Scene {
     let init = false;
 
     const system = new System(setup.turnOrder, (args) => {
+      latestRender = args;
+      if (online && host && args.turn !== lastTurn) { token++; lastTurn = args.turn; }
+
       if (gameOver) {
         return;
       }
@@ -576,6 +600,9 @@ export class Game extends Scene {
             .setDepth(10);
 
           marbleImages.push(img);
+          marbleNameTexts.push(this.add.text(0, 0, setup.playerNames[i], {
+            fontFamily: 'Jua, sans-serif', fontSize: '20px', color: '#ffffff', stroke: '#160b2c', strokeThickness: 4,
+          }).setOrigin(0.5, 1).setDepth(13));
 
           marbleLabelTexts.push(
             this.add
@@ -691,7 +718,7 @@ export class Game extends Scene {
         });
       }
 
-      if (previousMarbles) {
+      if (previousMarbles && (!online || host)) {
         for (let i = 0; i < args.marbles.length; i += 1) {
           const marble = args.marbles[i];
           const previous = previousMarbles[i];
@@ -793,7 +820,7 @@ export class Game extends Scene {
       }
 
       const survivors = args.marbles.filter((marble) => marble.alive);
-      if (survivors.length === 1 && survivors[0]?.lion) {
+      if ((!online || host) && survivors.length === 1 && survivors[0]?.lion) {
         showResultModal(
           "👑 사자 승리! (상대 전원 탈락)",
           args.marbles
@@ -828,7 +855,7 @@ export class Game extends Scene {
       turnTimerActive = isIdle;
 
       canAim =
-        isIdle &&
+        isIdle && (!online || (remote.healthy && !shotPending)) &&
         currentPlayerIsLocal &&
         setup.playerKinds[args.turn] === "human";
 
@@ -865,6 +892,7 @@ export class Game extends Scene {
         const txt = marbleLabelTexts[i];
         const shield = shieldImages[i];
 
+        marbleNameTexts[i].setPosition(marble.x, marble.y - 22).setVisible(marble.alive);
         img.setPosition(marble.x, marble.y);
 
         txt.setPosition(marble.x - 13, marble.y - 17);
@@ -990,7 +1018,7 @@ export class Game extends Scene {
     });
 
     // 온라인 멀티플레이 발사 동기화
-    if (setup.roomCode) {
+    if (setup.roomCode && !online) {
       shotSubscription = network.subscribeToShots(
         setup.roomCode,
         (action) => {
@@ -1012,6 +1040,12 @@ export class Game extends Scene {
 
     // 발사 함수
     const shoot = (angle: number, shotPower: number) => {
+      if (online) {
+        if (shotPending) return;
+        shotPending = true; canAim = false;
+        void remote.shoot(angle, shotPower).catch(e => { shotPending = false; connectionText.setText(e.message); });
+        return;
+      }
       if (
         setup.roomCode &&
         setup.playerKinds[currentTurn] === "human"
@@ -1026,7 +1060,66 @@ export class Game extends Scene {
       system.shootMarble(angle, shotPower);
     };
 
-    system.render();
+    const publishState = async () => {
+      if (!online || !host || !hostReady || !latestRender || publishing || !remote.healthy) return;
+      publishing = true;
+      const payload: Payload = { render: latestRender, scores: playerScores, result: resultTitle, remaining: turnTimeRemaining, simulation: system.snapshot() };
+      try {
+        await remote.publish({ seq: ++seq, token, turn: latestRender.turn,
+          idle: latestRender.state === '대기 중' && !gameOver,
+          payload: JSON.stringify(payload), session: remote.session });
+      } catch (e) { hostReady = false; connectionText.setText('동기화 실패: 재접속하세요. ' + String(e)); }
+      finally { publishing = false; }
+    };
+    if (online) {
+      const apply = (payload: Payload) => {
+        payload.scores.forEach((value, i) => { playerScores[i] = value; });
+        turnTimeRemaining = payload.remaining;
+        system.applyRemote(payload.render);
+        turnTimeRemaining = payload.remaining;
+        if (payload.result) showResultModal(payload.result, payload.render.marbles);
+      };
+      remoteOff = remote.subscribe(room => {
+        if (room.meta.phase === 'closed') { hostReady = false; canAim = false; connectionText.setText('방이 종료되었습니다. 시작 화면으로 돌아가세요.'); return; }
+        if (!host && room.frame && room.frame.seq > seq) {
+          seq = room.frame.seq; token = room.frame.token; shotPending = false;
+          apply(JSON.parse(room.frame.payload) as Payload);
+        }
+      });
+      if (host) {
+        void (async () => {
+          await remote.claimHost();
+          const frame = remote.snapshot?.frame;
+          if (frame) {
+            const saved = JSON.parse(frame.payload) as Payload;
+            system.restore(saved.simulation);
+            saved.scores.forEach((v, i) => { playerScores[i] = v; });
+            turnTimeRemaining = saved.remaining; lastTurn = saved.render.turn;
+            resultTitle = saved.result;
+          }
+          hostReady = true; system.render();
+          if (frame) {
+            const saved = JSON.parse(frame.payload) as Payload;
+            turnTimeRemaining = saved.remaining;
+            if (saved.result) showResultModal(saved.result, saved.render.marbles);
+          }
+          await publishState();
+          await remote.commands(command => {
+            const member = remote.snapshot?.slots?.[currentTurn];
+            if (!authority() || gameOver || command.token !== token || command.uid !== member?.uid || latestRender?.state !== '대기 중') return;
+            token++; shotPending = false;
+            system.shootMarble(command.angle, command.power);
+            void publishState();
+          });
+        })().catch(e => connectionText.setText(String(e)));
+      } else if (remote.snapshot?.frame) apply(JSON.parse(remote.snapshot.frame.payload) as Payload);
+      syncTimer = setInterval(() => {
+        if (!remote.healthy) { canAim = false; connectionText.setText('연결 대기 중 · 호스트 복귀 시 계속됩니다'); }
+        else if (host && remote.snapshot?.meta.session !== remote.session) { canAim = false; connectionText.setText('다른 창에서 호스트가 재접속했습니다.'); }
+        else connectionText.setText(remote.error || `온라인 · ${Object.values(remote.snapshot?.presence ?? {}).filter(p => p.online && Date.now() - p.at < 12000).length}/4 연결`);
+        void publishState();
+      }, 100);
+    } else system.render();
 
     // 키보드 조작
     const keyboard = this.input.keyboard;
@@ -1280,13 +1373,13 @@ export class Game extends Scene {
 
         // 장애물 회전 업데이트
         // 조준 가능 여부와 관계없이 계속 실행
-        system.update(delta);
+        if (authority()) system.update(Math.min(delta, 100));
 
         // 턴 타이머
-        if (turnTimerActive) {
+        if (turnTimerActive && (!online || remote.healthy)) {
           turnTimeRemaining = Math.max(
             0,
-            turnTimeRemaining - delta / 1000
+            turnTimeRemaining - (authority() ? delta / 1000 : 0)
           );
 
           turnTimerText.setText(
@@ -1315,7 +1408,7 @@ export class Game extends Scene {
             isCharging = false;
             canAim = false;
 
-            system.passTurn();
+            if (authority()) system.passTurn();
           }
         }
 

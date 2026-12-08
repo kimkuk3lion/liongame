@@ -1,5 +1,7 @@
 import StartGame from "./game/main";
 
+export let game: ReturnType<typeof StartGame>;
+
 document.addEventListener("DOMContentLoaded", () => {
-  StartGame("game-container");
+  game = StartGame("game-container");
 });

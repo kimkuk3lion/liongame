@@ -53,7 +53,7 @@ const HOLES: Hole[] = [
 
 type State = "대기 중" | "이동 중";
 
-type RenderArgs = {
+export type RenderArgs = {
   turn: number;
   marbles: Marble[];
   holes: Hole[];
@@ -107,6 +107,23 @@ const ITEMS: Item[] = [
 
 export class System {
   private turnIndex = 0;
+  private disposed = false;
+  private shot: { vx: number; vy: number; elapsed: number } | null = null;
+  private respawns: Record<number, number> = {};
+  snapshot() { return JSON.parse(JSON.stringify({ turnIndex: this.turnIndex, marbles: this.marbles, obstacles: this.obstacles, items: this.items, state: this.state, shot: this.shot, respawns: this.respawns })); }
+  restore(value: ReturnType<System['snapshot']>) {
+    this.turnIndex = value.turnIndex; this.marbles = value.marbles; this.obstacles = value.obstacles;
+    this.items = value.items; this.state = value.state; this.shot = value.shot; this.respawns = value.respawns;
+  }
+
+  private timers = new Set<ReturnType<typeof setTimeout>>();
+  private later(fn: () => void, ms: number) {
+    const timer = setTimeout(() => { this.timers.delete(timer); if (!this.disposed) fn(); }, ms);
+    this.timers.add(timer);
+  }
+  dispose() { this.disposed = true; this.timers.forEach(clearTimeout); this.timers.clear(); }
+  applyRemote(snapshot: RenderArgs) { this.renderFunction(snapshot); }
+
 
   private get turn() {
     return this.turnOrder[this.turnIndex];
@@ -152,7 +169,7 @@ export class System {
 
   // 장애물은 게임이 진행되는 동안 계속 회전합니다.
   update(delta: number) {
-    if (delta <= 0) return;
+    if (this.disposed || delta <= 0) return;
 
     const frameScale = delta / 16.666;
 
@@ -160,6 +177,29 @@ export class System {
       obstacle.angle += obstacle.speed * frameScale;
     }
 
+    for (const key of Object.keys(this.respawns)) {
+      const id = Number(key); this.respawns[id] -= delta;
+      if (this.respawns[id] <= 0) { this.items[id].active = true; delete this.respawns[id]; }
+    }
+    if (this.shot) {
+      this.shot.elapsed += delta;
+      while (this.shot && this.shot.elapsed >= SHOT_FRAME_DURATION) {
+        this.shot.elapsed -= SHOT_FRAME_DURATION;
+        const marble = this.marbles[this.turn];
+        let { vx, vy } = this.shot;
+        let x = marble.x + vx, y = marble.y + vy;
+        if (x < MARBLE_RADIUS || x > GAME_WIDTH - MARBLE_RADIUS) { vx *= -WALL_BOUNCE; x = clamp(x, MARBLE_RADIUS, GAME_WIDTH - MARBLE_RADIUS); }
+        if (y < MARBLE_RADIUS || y > GAME_HEIGHT - MARBLE_RADIUS) { vy *= -WALL_BOUNCE; y = clamp(y, MARBLE_RADIUS, GAME_HEIGHT - MARBLE_RADIUS); }
+        marble.x = x; marble.y = y;
+        const velocity = this.resolveObstacleCollisions(marble, vx, vy);
+        this.shot.vx = velocity.vx * SHOT_FRICTION; this.shot.vy = velocity.vy * SHOT_FRICTION;
+        this.collectItems(marble);
+        if (this.checkCollision(marble) || Math.hypot(this.shot.vx, this.shot.vy) < MIN_SHOT_SPEED) {
+          this.shot = null; this.state = "대기 중"; this.nextTurn();
+        }
+        this.render();
+      }
+    }
     this.render();
   }
 
@@ -230,49 +270,9 @@ export class System {
       marble.power = false;
     }
 
-    let velocityX =
-      Math.cos(angle) * MAX_SHOT_SPEED * strength * multiplier;
-
-    let velocityY =
-      Math.sin(angle) * MAX_SHOT_SPEED * strength * multiplier;
-
-    const minPosition = MARBLE_RADIUS;
-    const maxX = GAME_WIDTH - MARBLE_RADIUS;
-    const maxY = GAME_HEIGHT - MARBLE_RADIUS;
-
-    this.moveWith((currentMarble) => {
-      let nextX = currentMarble.x + velocityX;
-      let nextY = currentMarble.y + velocityY;
-
-      if (nextX < minPosition || nextX > maxX) {
-        velocityX *= -WALL_BOUNCE;
-        nextX = clamp(nextX, minPosition, maxX);
-      }
-
-      if (nextY < minPosition || nextY > maxY) {
-        velocityY *= -WALL_BOUNCE;
-        nextY = clamp(nextY, minPosition, maxY);
-      }
-
-      currentMarble.x = nextX;
-      currentMarble.y = nextY;
-
-      const result = this.resolveObstacleCollisions(
-        currentMarble,
-        velocityX,
-        velocityY
-      );
-
-      velocityX = result.vx;
-      velocityY = result.vy;
-
-      velocityX *= SHOT_FRICTION;
-      velocityY *= SHOT_FRICTION;
-
-      return (
-        Math.hypot(velocityX, velocityY) >= MIN_SHOT_SPEED
-      );
-    }, SHOT_FRAME_DURATION);
+    this.shot = { vx: Math.cos(angle) * MAX_SHOT_SPEED * strength * multiplier,
+      vy: Math.sin(angle) * MAX_SHOT_SPEED * strength * multiplier, elapsed: 0 };
+    this.state = "이동 중"; marble.inHole = false; this.render();
   }
 
   passTurn() {
@@ -331,7 +331,7 @@ export class System {
       }
 
       this.render();
-      setTimeout(step, interval);
+      this.later(step, interval);
     };
 
     step();
@@ -438,11 +438,7 @@ export class System {
         item.active = false;
         this.render();
 
-        // 10초 뒤 아이템 재생성
-        setTimeout(() => {
-          item.active = true;
-          this.render();
-        }, RESPAWN_TIME);
+        this.respawns[item.id] = RESPAWN_TIME;
       }
     }
   }

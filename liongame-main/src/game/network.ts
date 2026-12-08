@@ -2,6 +2,7 @@ export type PlayerKind = "human" | "bot";
 export type GameMode = "solo" | "room" | "matchmaking";
 
 export type GameSetup = {
+  remote?: boolean;
   mode: GameMode;
   playerKinds: PlayerKind[];
   localPlayer: number;
@@ -40,7 +41,7 @@ export interface NetworkAdapter {
   publishShot(code: string, action: ShotAction): void;
 }
 
-class LocalNetworkAdapter implements NetworkAdapter {
+export class LocalNetworkAdapter implements NetworkAdapter {
   private readonly rooms = new Map<string, Room>();
   private readonly shotListeners = new Map<string, Set<(action: ShotAction) => void>>();
 

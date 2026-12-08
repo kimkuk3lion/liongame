@@ -1,3 +1,4 @@
+import { remote } from "../remote";
 import { Scene } from "phaser";
 import { GAME_HEIGHT, GAME_WIDTH } from "../../constants";
 import {
@@ -285,6 +286,7 @@ export class Start extends Scene {
     );
     const showModeMenu = () => {
       createModePanel("게임 모드 선택", "원하는 방식으로 사자 구슬 게임을 시작하세요.");
+      createModeButton(300, 485, "봇 연습 (오프라인)", 0x553878, () => launchGame(matchmakingGameSetup(1, nickname)), 300, 40);
       createModeButton(300, 555, "솔로", 0x39d353, () => {
         requestNicknames(this, ["1번 · 치이카와", "2번 · 하치와레", "3번 · 우사기", "4번 · 모몽가"], soloNames, (names) => {
           soloNames = names;
@@ -292,11 +294,10 @@ export class Start extends Scene {
         });
       });
       createModeButton(300, 665, "방 만들기", 0x7545a5, () => {
-        const room = network.createRoom();
-        showRoomLobby(room.code, 0);
+        withNickname(() => void openOnline("create"));
       });
-      createModeButton(300, 775, "방 찾기", 0x553878, showRoomSearch);
-      createModeButton(300, 885, "랜덤 매칭", 0xff007f, () => withNickname(showMatchmaking));
+      createModeButton(300, 775, "방 찾기", 0x553878, () => withNickname(() => void openOnline("join")));
+      createModeButton(300, 885, "랜덤 매칭", 0xff007f, () => withNickname(() => void openOnline("match")));
       createModeButton(300, 990, "돌아가기", 0x553878, clearModeUI, 250, 64);
     };
 
@@ -633,6 +634,56 @@ export class Start extends Scene {
       createModeButton(300, 975, "취소", 0x553878, showModeMenu, 250, 64);
     };
 
+
+    void showRoomSearch; void showMatchmaking;
+    const openOnline = async (mode: 'create' | 'join' | 'match' | 'resume') => {
+      createModePanel("온라인 멀티플레이", "4명이 모이면 게임을 시작할 수 있습니다.");
+      const status = this.add.text(300, 560, "", { fontSize: '22px', color: '#ffffff', align: 'center', wordWrap: { width: 450 } }).setOrigin(0.5);
+      modeContainer?.add(status);
+      let alive = true;
+      let launched = false;
+      let off: (() => void) | undefined;
+      let autoStarting = false;
+      const cancel = async () => { alive = false; off?.(); try { await remote.leave(); } catch { remote.detach(); } showModeMenu(); };
+      createModeButton(300, 965, "나가기", 0x553878, () => void cancel(), 250, 64);
+      try {
+        let code: string;
+        if (mode === 'resume') {
+          code = sessionStorage.getItem('lion-room') ?? '';
+          await remote.joinRoom(code, nickname || '재접속');
+        } else if (mode === 'create') code = await remote.createRoom(nickname);
+        else if (mode === 'match') code = await remote.match(nickname);
+        else {
+          const input = window.prompt('친구에게 받은 6자리 방 코드');
+          if (!input) { showModeMenu(); return; }
+          code = await remote.joinRoom(input, nickname);
+        }
+        if (!alive) { await remote.leave(); return; }
+        const start = async () => {
+          try { await remote.start(); } catch (e) { if (alive) status.setText(e instanceof Error ? e.message : '4명 모두 연결되어야 시작할 수 있습니다.'); }
+        };
+        createModeButton(300, 790, "닉네임 변경", 0x7545a5, () => {
+          requestNicknames(this, ['내 닉네임'], [nickname], ([name]) => { nickname = name; void remote.rename(name).catch(e => status.setText(e.message)); });
+        }, 300, 60);
+        if (remote.snapshot?.meta.host === remote.uid || mode === 'create') createModeButton(300, 875, "4인 게임 시작", 0x39d353, () => void start(), 300, 64);
+        off = remote.subscribe(room => {
+          if (!alive || launched) return;
+          if (room.meta.phase === 'closed') { status.setText('방장이 방을 종료했습니다.'); return; }
+          if (room.meta.phase === 'playing') { launched = true; off?.(); launchGame(remote.setup(room)); return; }
+          status.setText(`방 코드: ${code}\n\n` + [0,1,2,3].map(i => {
+            const m = room.slots?.[i]; return `${i+1}. ${m?.name ?? '대기 중'}${m ? room.presence?.[m.uid]?.online ? ' · 연결됨' : ' · 연결 끊김' : ''}`;
+          }).join('\n'));
+          if (mode === 'match' && remote.isHost && !autoStarting && [0,1,2,3].every(i => { const m = room.slots?.[i]; return m && room.presence?.[m.uid]?.online; })) {
+            autoStarting = true; void start().finally(() => { autoStarting = false; });
+          }
+        });
+        roomSubscription = () => { alive = false; off?.(); };
+        if (launched) off();
+      } catch (e) { if (alive) status.setText(e instanceof Error ? e.message : '연결 실패'); }
+    };
+    if (sessionStorage.getItem('lion-room')) {
+      createButton(300, 920, 320, 60, "이전 온라인 방 재접속", 0x7545a5, '#ffffff', () => void openOnline('resume'));
+    }
     const startGame = () => {
       if (tutorialOpen) {
         closeTutorial();

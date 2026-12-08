@@ -237,7 +237,7 @@ export class Game extends Scene {
         scoreIndicators[index].setAlpha(marbles[index]?.alive ? 1 : 0.28);
         scoreTexts[index]
           .setY(y)
-          .setText(`P${index + 1}: ${score.toLocaleString()} / 1,000`)
+          .setText(`${setup.playerNames[index]}: ${score.toLocaleString()} / 1,000`)
           .setAlpha(marbles[index]?.alive ? 1 : 0.35);
       });
     };

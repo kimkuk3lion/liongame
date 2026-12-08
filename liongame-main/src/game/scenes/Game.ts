@@ -170,6 +170,274 @@ export class Game extends Scene {
     let turnTimeRemaining = 15;
     let turnTimerActive = false;
     let botTurn = -1;
+    let gameOver = false;
+
+    type MarbleSnapshot = {
+      x: number;
+      y: number;
+      hole: number;
+      lion: boolean;
+      alive: boolean;
+      inHole: boolean;
+    };
+
+    let previousMarbles: MarbleSnapshot[] | undefined;
+    let previousTurn = -1;
+    const playerScores = [0, 0, 0, 0];
+    const scoreRows = playerScores.map(() => this.add.graphics().setDepth(90));
+    const scoreIndicators = playerScores.map((_, index) =>
+      this.add.circle(30, 0, 6, MARBLE_COLORS[index]).setDepth(92)
+    );
+    const scoreTexts = playerScores.map((_, index) =>
+      this.add
+        .text(46, 0, `P${index + 1}: 0 / 1,000`, {
+          fontFamily: "Jua, sans-serif",
+          color: "#ffffff",
+          fontSize: "16px",
+          fontStyle: "bold",
+        })
+        .setOrigin(0, 0.5)
+        .setDepth(92)
+    );
+
+    const scorePanel = this.add.graphics().setPosition(12, 132).setDepth(89);
+    scorePanel.fillStyle(0x190f31, 0.78);
+    scorePanel.fillRoundedRect(0, 0, 210, 188, 14);
+    scorePanel.lineStyle(2, 0x00f0ff, 0.9);
+    scorePanel.strokeRoundedRect(1, 1, 208, 186, 13);
+    scorePanel.lineStyle(1, 0xff007f, 0.75);
+    scorePanel.strokeRoundedRect(4, 4, 202, 180, 11);
+
+    this.add
+      .text(24, 148, "목표: 1,000점", {
+        fontFamily: "Jua, sans-serif",
+        color: "#00f0ff",
+        fontSize: "18px",
+        fontStyle: "bold",
+      })
+      .setOrigin(0, 0.5)
+      .setDepth(92);
+
+    const updateScoreboard = (
+      turn: number,
+      marbles: { alive: boolean }[]
+    ) => {
+      playerScores.forEach((score, index) => {
+        const y = 178 + index * 32;
+        const row = scoreRows[index];
+        row.clear();
+        if (index === turn && marbles[index]?.alive) {
+          row.fillStyle(MARBLE_COLORS[index], 0.2);
+          row.fillRoundedRect(18, y - 13, 196, 27, 8);
+          row.lineStyle(1, MARBLE_COLORS[index], 0.8);
+          row.strokeRoundedRect(18, y - 13, 196, 27, 8);
+        }
+
+        scoreIndicators[index].setY(y);
+        scoreIndicators[index].setAlpha(marbles[index]?.alive ? 1 : 0.28);
+        scoreTexts[index]
+          .setY(y)
+          .setText(`P${index + 1}: ${score.toLocaleString()} / 1,000`)
+          .setAlpha(marbles[index]?.alive ? 1 : 0.35);
+      });
+    };
+
+    const showResultModal = (
+      title: string,
+      marbles: {
+        id: number;
+        alive: boolean;
+        lion: boolean;
+        hole: number;
+      }[]
+    ) => {
+      if (gameOver) {
+        return;
+      }
+
+      gameOver = true;
+      turnTimerActive = false;
+      canAim = false;
+      isCharging = false;
+      botThinkTimer?.remove(false);
+      botThinkTimer = undefined;
+
+      const modal = this.add.container(0, 0).setDepth(200);
+      const overlay = this.add
+        .rectangle(
+          this.scale.width / 2,
+          this.scale.height / 2,
+          this.scale.width,
+          this.scale.height,
+          0x090711,
+          0.82
+        )
+        .setInteractive();
+      const card = this.add.graphics();
+      card.fillStyle(0x211638, 0.98);
+      card.fillRoundedRect(40, 310, 520, 680, 26);
+      card.lineStyle(3, 0x00f0ff, 0.95);
+      card.strokeRoundedRect(40, 310, 520, 680, 26);
+      card.lineStyle(2, 0xff007f, 0.85);
+      card.strokeRoundedRect(46, 316, 508, 668, 22);
+
+      const titleText = this.add
+        .text(this.scale.width / 2, 365, title, {
+          fontFamily: "Jua, sans-serif",
+          color: "#ffffff",
+          fontSize: "27px",
+          fontStyle: "bold",
+          align: "center",
+          wordWrap: { width: 470 },
+          shadow: { color: "#00f0ff", blur: 10, fill: true },
+        })
+        .setOrigin(0.5);
+      const subtitle = this.add
+        .text(this.scale.width / 2, 420, "최종 순위 · 점수 · 상태", {
+          fontFamily: "Jua, sans-serif",
+          color: "#ff58b8",
+          fontSize: "19px",
+        })
+        .setOrigin(0.5);
+
+      const rankings = [...marbles].sort(
+        (a, b) => playerScores[b.id] - playerScores[a.id] || a.id - b.id
+      );
+      const rows: Phaser.GameObjects.GameObject[] = [];
+
+      rankings.forEach((marble, rank) => {
+        const y = 475 + rank * 78;
+        const row = this.add.graphics();
+        row.fillStyle(0x130d25, 0.92);
+        row.fillRoundedRect(70, y - 27, 460, 62, 12);
+        row.lineStyle(1, MARBLE_COLORS[marble.id], 0.8);
+        row.strokeRoundedRect(70, y - 27, 460, 62, 12);
+
+        const indicator = this.add
+          .circle(94, y + 4, 9, MARBLE_COLORS[marble.id])
+          .setAlpha(marble.alive ? 1 : 0.35);
+        const status = marble.alive
+          ? marble.lion
+            ? "사자"
+            : `구멍 ${Math.min(marble.hole + 1, 6)}단계`
+          : "탈락";
+        const player = this.add.text(
+          116,
+          y - 17,
+          `${rank + 1}위  P${marble.id + 1}`,
+          {
+            fontFamily: "Jua, sans-serif",
+            color: marble.alive ? "#ffffff" : "#8a8492",
+            fontSize: "19px",
+            fontStyle: "bold",
+          }
+        );
+        const details = this.add.text(
+          116,
+          y + 5,
+          `${playerScores[marble.id].toLocaleString()}점  ·  ${status}`,
+          {
+            fontFamily: "Jua, sans-serif",
+            color: marble.alive ? "#d8c8ed" : "#77717f",
+            fontSize: "15px",
+          }
+        );
+        rows.push(row, indicator, player, details);
+      });
+
+      const createModalButton = (
+        x: number,
+        label: string,
+        color: number,
+        onClick: () => void
+      ) => {
+        const button = this.add.graphics().setPosition(x - 100, 820);
+        button.fillStyle(color, 0.9);
+        button.fillRoundedRect(0, 0, 200, 60, 14);
+        button.lineStyle(2, 0xffffff, 0.8);
+        button.strokeRoundedRect(0, 0, 200, 60, 14);
+        button.setInteractive(
+          new Phaser.Geom.Rectangle(0, 0, 200, 60),
+          Phaser.Geom.Rectangle.Contains
+        );
+        if (button.input) {
+          button.input.cursor = "pointer";
+        }
+        button.on("pointerdown", () => this.time.delayedCall(0, onClick));
+        return [
+          button,
+          this.add
+            .text(x, 850, label, {
+              fontFamily: "Jua, sans-serif",
+              color: "#ffffff",
+              fontSize: "20px",
+              fontStyle: "bold",
+            })
+            .setOrigin(0.5),
+        ];
+      };
+
+      modal.add([
+        overlay,
+        card,
+        titleText,
+        subtitle,
+        ...rows,
+        ...createModalButton(185, "다시 하기", 0x7545a5, () => {
+          cleanupForExit();
+          this.scene.start("Game", setup);
+        }),
+        ...createModalButton(415, "시작 화면", 0x553878, () => {
+          cleanupForExit();
+          this.scene.start("Start");
+        }),
+      ]);
+    };
+
+    const awardPoints = (
+      playerIndex: number,
+      points: number,
+      message: string,
+      marble: { x: number; y: number },
+      marbles: {
+        id: number;
+        alive: boolean;
+        lion: boolean;
+        hole: number;
+      }[]
+    ) => {
+      if (gameOver) {
+        return;
+      }
+
+      playerScores[playerIndex] += points;
+      updateScoreboard(currentTurn, marbles);
+      const popup = this.add
+        .text(marble.x, marble.y - 28, message, {
+          fontFamily: "Jua, sans-serif",
+          color: "#ffffff",
+          fontSize: "21px",
+          fontStyle: "bold",
+          stroke: "#ff007f",
+          strokeThickness: 4,
+          shadow: { color: "#00f0ff", blur: 12, fill: true },
+        })
+        .setOrigin(0.5)
+        .setDepth(130);
+
+      this.tweens.add({
+        targets: popup,
+        y: marble.y - 100,
+        alpha: 0,
+        duration: 1000,
+        ease: "Cubic.easeOut",
+        onComplete: () => popup.destroy(),
+      });
+
+      if (playerScores[playerIndex] >= 1000) {
+        showResultModal("🏆 포인트 역전 승리! (1,000점 달성)", marbles);
+      }
+    };
 
     let botThinkTimer: Phaser.Time.TimerEvent | undefined;
     let shotSubscription: (() => void) | undefined;
@@ -285,6 +553,10 @@ export class Game extends Scene {
     let init = false;
 
     const system = new System(setup.turnOrder, (args) => {
+      if (gameOver) {
+        return;
+      }
+
       // 게임 오브젝트 최초 생성
       if (!init) {
         init = true;
@@ -412,6 +684,116 @@ export class Game extends Scene {
 
           itemLabels.push(label);
         });
+      }
+
+      if (previousMarbles) {
+        for (let i = 0; i < args.marbles.length; i += 1) {
+          const marble = args.marbles[i];
+          const previous = previousMarbles[i];
+          if (!marble || !previous) {
+            continue;
+          }
+
+          if (previousTurn >= 0 && i !== previousTurn) {
+            const wasDisplaced =
+              previous.alive &&
+              marble.alive &&
+              Math.hypot(marble.x - previous.x, marble.y - previous.y) > 8;
+            const attacker = args.marbles[previousTurn];
+            if (wasDisplaced && attacker) {
+              awardPoints(
+                previousTurn,
+                40,
+                "+40 알까기!",
+                attacker,
+                args.marbles
+              );
+            }
+          }
+
+          if (previous.alive && !marble.alive && previousTurn >= 0) {
+            const attacker = args.marbles[previousTurn];
+            if (attacker) {
+              awardPoints(
+                previousTurn,
+                75,
+                "+75 킬!",
+                attacker,
+                args.marbles
+              );
+            }
+          }
+
+          if (!previous.lion && marble.lion) {
+            awardPoints(
+              i,
+              75,
+              "+75 사자 변신!",
+              marble,
+              args.marbles
+            );
+          }
+
+          if (marble.hole > previous.hole) {
+            const targetHole = args.holes[previous.hole];
+            const distanceToHole = targetHole
+              ? Math.hypot(previous.x - targetHole.x, previous.y - targetHole.y)
+              : Number.POSITIVE_INFINITY;
+            let distanceToOpponent = Number.POSITIVE_INFINITY;
+
+            args.marbles.forEach((other, otherIndex) => {
+              const previousOther = previousMarbles?.[otherIndex];
+              if (
+                otherIndex !== i &&
+                other.alive &&
+                previousOther?.alive &&
+                !previousOther.inHole
+              ) {
+                distanceToOpponent = Math.min(
+                  distanceToOpponent,
+                  Math.hypot(previous.x - previousOther.x, previous.y - previousOther.y)
+                );
+              }
+            });
+
+            const hitOpponent =
+              distanceToOpponent <= 50 &&
+              distanceToOpponent < distanceToHole;
+            if (hitOpponent) {
+              awardPoints(i, 60, "+60 명중!", marble, args.marbles);
+            } else if (distanceToHole <= 56) {
+              awardPoints(i, 100, "+100 구멍 통과!", marble, args.marbles);
+            }
+          }
+
+          if (gameOver) {
+            break;
+          }
+        }
+      }
+
+      updateScoreboard(args.turn, args.marbles);
+      previousMarbles = args.marbles.map((marble) => ({
+        x: marble.x,
+        y: marble.y,
+        hole: marble.hole,
+        lion: marble.lion,
+        alive: marble.alive,
+        inHole: marble.inHole,
+      }));
+      previousTurn = args.turn;
+
+      if (gameOver) {
+        return;
+      }
+
+      const survivors = args.marbles.filter((marble) => marble.alive);
+      if (survivors.length === 1 && survivors[0]?.lion) {
+        showResultModal(
+          "👑 사자 승리! (상대 전원 탈락)",
+          args.marbles
+        );
+        return;
       }
 
       // 현재 턴 표시
@@ -890,6 +1272,10 @@ export class Game extends Scene {
     this.events.on(
       "update",
       (_time: number, delta: number) => {
+      if (gameOver) {
+        return;
+      }
+
         // 장애물 회전 업데이트
         // 조준 가능 여부와 관계없이 계속 실행
         system.update(delta);

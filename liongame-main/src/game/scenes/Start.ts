@@ -24,7 +24,7 @@ const TUTORIAL_PAGES = [
   },
   {
     title: "사자 모드",
-    body: "'사자'가 된 후 필드의 다른 구슬들을 맞춰\n모두 탈락(킬)시키면 최종 승리합니다.",
+    body: "'사자'가 된 후 필드의 다른 구슬들을 맞춰\n모두 탈락(킬)시키면 최종 승리합니다.\n\n사자 변신 후 상대를 모두 탈락시키면 승리하며,\n변신에 실패해도 구멍 통과와 명중·알까기 콤보 등으로\n먼저 1,000점을 달성하면 역전 승리할 수 있습니다.",
   },
 ];
 
@@ -715,12 +715,12 @@ export class Start extends Scene {
         .setInteractive();
       const card = this.add.graphics();
       card.fillStyle(0x211638, 1);
-      card.fillRoundedRect(50, 365, 500, 570, 28);
+      card.fillRoundedRect(50, 250, 500, 800, 28);
       card.lineStyle(2, 0x7545a5, 1);
-      card.strokeRoundedRect(50, 365, 500, 570, 28);
+      card.strokeRoundedRect(50, 250, 500, 800, 28);
 
       pageTitle = this.add
-        .text(GAME_WIDTH / 2, 412, "", {
+        .text(GAME_WIDTH / 2, 310, "", {
           color: "#00f0ff",
           fontFamily: "Jua, sans-serif",
           fontSize: "38px",
@@ -728,38 +728,38 @@ export class Start extends Scene {
         })
         .setOrigin(0.5);
       pageIndicator = this.add
-        .text(GAME_WIDTH / 2, 468, "", {
+        .text(GAME_WIDTH / 2, 365, "", {
           color: "#ff58b8",
           fontFamily: "Jua, sans-serif",
           fontSize: "20px",
         })
         .setOrigin(0.5);
       pageBody = this.add
-        .text(GAME_WIDTH / 2, 525, "", {
+        .text(GAME_WIDTH / 2, 415, "", {
           color: "#ffffff",
           fontFamily: "Jua, sans-serif",
-          fontSize: "23px",
+          fontSize: "21px",
           align: "center",
-          lineSpacing: 8,
+          lineSpacing: 7,
           wordWrap: { width: 430 },
         })
         .setOrigin(0.5, 0);
       tutorialContainer.add([overlay, card, pageTitle, pageIndicator, pageBody]);
 
-      previousButton = createTutorialButton(165, 765, 90, 32, "이전", 0x553878, () => {
+      previousButton = createTutorialButton(165, 790, 90, 40, "이전", 0x553878, () => {
         if (pageIndex > 0) {
           pageIndex -= 1;
           updateTutorialPage();
         }
       });
-      nextButton = createTutorialButton(435, 765, 90, 32, "다음", 0x553878, () => {
+      nextButton = createTutorialButton(435, 790, 90, 40, "다음", 0x553878, () => {
         if (pageIndex < TUTORIAL_PAGES.length - 1) {
           pageIndex += 1;
           updateTutorialPage();
         }
       });
-      createTutorialButton(165, 855, 135, 48, "닫기", 0x7545a5, closeTutorial);
-      createTutorialButton(435, 855, 135, 48, "게임 시작", 0x39d353, startGame);
+      createTutorialButton(165, 925, 145, 54, "닫기", 0x7545a5, closeTutorial);
+      createTutorialButton(435, 925, 145, 54, "게임 시작", 0x39d353, startGame);
       updateTutorialPage();
     };
 

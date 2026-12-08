@@ -38,6 +38,7 @@ export class Game extends Scene {
     const marbleImages: Phaser.GameObjects.Image[] = []; 
     const holeImages: Phaser.GameObjects.Image[] = []; 
     const marbleLabelTexts: Phaser.GameObjects.Text[] = [];
+    const marbleNameTexts: Phaser.GameObjects.Text[] = [];
     const descriptionText = this.add.text(12, 12, "", {
       fontFamily: 'Jua',
       color: "#ffffff", 
@@ -203,13 +204,32 @@ export class Game extends Scene {
 
     let init = false;
     const system = new System(setup.turnOrder, (args) => {
+      if (isExitCleanupComplete) return;
       if (!init) {
         init = true;
-        args.marbles.forEach((_, i) => {
+        args.marbles.forEach((marble, i) => {
           const img = this.add.image(0, 0, "marble_green").setDepth(1);
           // 💡 setTintFill: 원본 색을 무시하고 네온 색상으로 꽉 채움
           img.setTintFill(MARBLE_COLORS[i % MARBLE_COLORS.length]);
           marbleImages.push(img);
+
+          const name = setup.playerNames[marble.id]?.trim() ||
+            `${setup.playerKinds[marble.id] === "bot" ? "봇" : "플레이어"} ${marble.id + 1}`;
+          const nameText = this.add.text(0, 0, name.replace(/\s+/g, " "), {
+            fontFamily: "Jua, sans-serif",
+            fontSize: "18px",
+            color: "#ffffff",
+            stroke: "#190f31",
+            strokeThickness: 4,
+            padding: { x: 3, y: 2 },
+          }).setOrigin(0.5, 1).setDepth(100).disableInteractive();
+          // Keep long names readable without covering adjacent marbles.
+          const characters = Array.from(nameText.text);
+          while (nameText.width > 120 && characters.length > 1) {
+            characters.pop();
+            nameText.setText(`${characters.join("")}…`);
+          }
+          marbleNameTexts.push(nameText);
 
           marbleLabelTexts.push( 
             this.add
@@ -306,6 +326,7 @@ args.holes.forEach((hole) => {
         const img = marbleImages[i];
         img.setX(marble.x);
         img.setY(marble.y);
+        img.setAlpha(marble.alive ? 1 : 0);
         // 💡 단색 유지
         img.setTintFill(MARBLE_COLORS[i % MARBLE_COLORS.length]);
 
@@ -315,8 +336,18 @@ args.holes.forEach((hole) => {
         txt.setText(`${marble.id + 1}`); 
         txt.setAlpha(myTurn ? 1 : 0.3); // 💡 내 턴이면 글자 선명, 아니면 흐리게
 
-        if (!marble.lion) {  
-        }
+        const nameText = marbleNameTexts[i];
+        const halfWidth = nameText.width / 2;
+        // Reserve the top HUD and bottom touch controls, including at the walls.
+        nameText.setPosition(
+          Phaser.Math.Clamp(marble.x, halfWidth + 8, this.scale.width - halfWidth - 8),
+          Phaser.Math.Clamp(
+            marble.y - img.displayHeight / 2 - 6,
+            124 + nameText.height,
+            this.scale.height - 102
+          )
+        );
+        nameText.setVisible(marble.alive);
 
         if (!marble.alive) {
           img.setAlpha(0);

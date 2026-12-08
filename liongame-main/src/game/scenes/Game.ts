@@ -72,6 +72,42 @@ export class Game extends Scene {
       color: "#e5d7f5",
       fontSize: "15px",
     }).setOrigin(0.5).setDepth(100);
+    const startButton = this.add
+      .graphics()
+      .setPosition(this.scale.width - 130, 12)
+      .setDepth(120);
+    startButton.fillStyle(0x190f31, 0.92);
+    startButton.fillRoundedRect(0, 0, 118, 40, 12);
+    startButton.lineStyle(2, 0xff007f, 0.95);
+    startButton.strokeRoundedRect(2, 2, 114, 36, 10);
+    startButton.lineStyle(2, 0x00f0ff, 0.95);
+    startButton.strokeRoundedRect(0, 0, 118, 40, 12);
+    startButton.setInteractive(
+      new Phaser.Geom.Rectangle(0, 0, 118, 40),
+      Phaser.Geom.Rectangle.Contains
+    );
+    if (startButton.input) {
+      startButton.input.cursor = "pointer";
+    }
+    this.add
+      .text(this.scale.width - 71, 32, "시작 화면", {
+        color: "#ffffff",
+        fontFamily: "Jua, sans-serif",
+        fontSize: "17px",
+        fontStyle: "bold",
+        shadow: {
+          color: "#00f0ff",
+          blur: 8,
+          fill: true,
+        },
+      })
+      .setOrigin(0.5)
+      .setDepth(121)
+      .disableInteractive();
+    startButton.on("pointerdown", () => {
+      cleanupForExit();
+      this.scene.start("Start");
+    });
 
     let aimAngle = -Math.PI / 2;
     let power = 0;
@@ -85,11 +121,28 @@ export class Game extends Scene {
     let botTurn = -1;
     let botThinkTimer: Phaser.Time.TimerEvent | undefined;
     let shotSubscription: (() => void) | undefined;
+    let isExitCleanupComplete = false;
     const touchAimPresses = new Map<number, "left" | "right">();
     let virtualPowerPointerId: number | undefined;
     let leftAimButton: Phaser.GameObjects.Graphics | undefined;
     let rightAimButton: Phaser.GameObjects.Graphics | undefined;
     let powerButton: Phaser.GameObjects.Graphics | undefined;
+
+    const cleanupForExit = () => {
+      if (isExitCleanupComplete) {
+        return;
+      }
+      isExitCleanupComplete = true;
+      botThinkTimer?.remove(false);
+      botThinkTimer = undefined;
+      turnTimerActive = false;
+      canAim = false;
+      isCharging = false;
+      virtualPowerPointerId = undefined;
+      touchAimPresses.clear();
+      shotSubscription?.();
+      shotSubscription = undefined;
+    };
 
     const getPowerColor = () => {
       const red = Math.round(255 + (57 - 255) * power);
@@ -532,8 +585,7 @@ args.holes.forEach((hole) => {
     });
 
     this.events.once("shutdown", () => {
-      botThinkTimer?.remove(false);
-      shotSubscription?.();
+      cleanupForExit();
       this.input.off("pointerup", onPointerUp);
       this.input.off("pointerupoutside", onPointerUp);
       keyboard?.off("keydown-SPACE", onSpaceDown);

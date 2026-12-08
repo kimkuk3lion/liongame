@@ -10,6 +10,7 @@ const MARBLE_COLORS = [
   0x39ff14,
   0xffe600,
 ];
+const MARBLE_TEXTURES = ["chii", "hachi", "sagi", "momo"];
 
 const AIM_ROTATION_SPEED = 1.8;
 const FINE_AIM_ROTATION_SPEED = 0.45;
@@ -26,6 +27,10 @@ export class Game extends Scene {
     this.load.setPath("assets");
     this.load.image("marble_red", "marble_red.png");
     this.load.image("marble_green", "marble_green.png");
+    this.load.image("chii", "chii.png");
+    this.load.image("hachi", "hachi.png");
+    this.load.image("sagi", "sagi.png");
+    this.load.image("momo", "momo.png");
     this.load.image("latko", "latko.png");
     this.load.image("cursor", "cursor.png");
   }
@@ -186,7 +191,10 @@ export class Game extends Scene {
     const playerScores = [0, 0, 0, 0];
     const scoreRows = playerScores.map(() => this.add.graphics().setDepth(90));
     const scoreIndicators = playerScores.map((_, index) =>
-      this.add.circle(30, 0, 6, MARBLE_COLORS[index]).setDepth(92)
+      this.add
+        .image(30, 0, MARBLE_TEXTURES[index])
+        .setDisplaySize(12, 12)
+        .setDepth(92)
     );
     const scoreTexts = playerScores.map((_, index) =>
       this.add
@@ -563,12 +571,9 @@ export class Game extends Scene {
 
         args.marbles.forEach((_, i) => {
           const img = this.add
-            .image(0, 0, "marble_green")
+            .image(0, 0, MARBLE_TEXTURES[i % MARBLE_TEXTURES.length])
+            .setDisplaySize(40, 40)
             .setDepth(10);
-
-          img.setTintFill(
-            MARBLE_COLORS[i % MARBLE_COLORS.length]
-          );
 
           marbleImages.push(img);
 
@@ -861,9 +866,6 @@ export class Game extends Scene {
         const shield = shieldImages[i];
 
         img.setPosition(marble.x, marble.y);
-        img.setTintFill(
-          MARBLE_COLORS[i % MARBLE_COLORS.length]
-        );
 
         txt.setPosition(marble.x - 13, marble.y - 17);
         txt.setText(`${marble.id + 1}`);

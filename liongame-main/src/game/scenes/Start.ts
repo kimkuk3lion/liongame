@@ -286,7 +286,7 @@ export class Start extends Scene {
     const showModeMenu = () => {
       createModePanel("게임 모드 선택", "원하는 방식으로 사자 구슬 게임을 시작하세요.");
       createModeButton(300, 555, "솔로", 0x39d353, () => {
-        requestNicknames(this, ["1번 · 분홍", "2번 · 하늘", "3번 · 초록", "4번 · 노랑"], soloNames, (names) => {
+        requestNicknames(this, ["1번 · 치이카와", "2번 · 하치와레", "3번 · 우사기", "4번 · 모몽가"], soloNames, (names) => {
           soloNames = names;
           launchGame(soloGameSetup(names));
         });

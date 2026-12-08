@@ -1,4 +1,10 @@
-import { GAME_HEIGHT, GAME_WIDTH, MOVE_DURATION, MOVE_RANDOM } from "./constants";
+
+import {
+  GAME_HEIGHT,
+  GAME_WIDTH,
+  MOVE_DURATION,
+  MOVE_RANDOM,
+} from "./constants";
 
 type Hole = {
   id: number;
@@ -14,6 +20,26 @@ type Marble = {
   hole: number;
   alive: boolean;
   inHole: boolean;
+  shield: boolean;
+  power: boolean;
+};
+
+type Obstacle = {
+  id: number;
+  x: number;
+  y: number;
+  length: number;
+  thickness: number;
+  angle: number;
+  speed: number;
+};
+
+type Item = {
+  id: number;
+  x: number;
+  y: number;
+  type: "shield" | "power";
+  active: boolean;
 };
 
 const HOLES: Hole[] = [
@@ -25,18 +51,59 @@ const HOLES: Hole[] = [
   { id: 5, x: 300, y: 150 },
 ];
 
+type State = "대기 중" | "이동 중";
+
 type RenderArgs = {
   turn: number;
   marbles: Marble[];
   holes: Hole[];
+  obstacles: Obstacle[];
+  items: Item[];
   state: State;
 };
 
 type RenderFunction = (args: RenderArgs) => void;
-type State = "대기 중" | "이동 중";
 
 const MARBLE_RADIUS = 25 / 2;
 const HOLE_RADIUS = 35 / 2;
+const ITEM_RADIUS = 17;
+const RESPAWN_TIME = 10000;
+
+const MAX_SHOT_SPEED = 24;
+const SHOT_FRICTION = 0.94;
+const MIN_SHOT_SPEED = 0.35;
+const WALL_BOUNCE = 0.72;
+const SHOT_FRAME_DURATION = 16;
+
+const POWER_MULTIPLIER = 1.5;
+
+const OBSTACLES: Obstacle[] = [
+  {
+    id: 0,
+    x: 170,
+    y: 800,
+    length: 150,
+    thickness: 12,
+    angle: 0,
+    speed: 0.045,
+  },
+  {
+    id: 1,
+    x: 430,
+    y: 550,
+    length: 150,
+    thickness: 12,
+    angle: 0.8,
+    speed: -0.035,
+  },
+];
+
+const ITEMS: Item[] = [
+  { id: 0, x: 150, y: 850, type: "shield", active: true },
+  { id: 1, x: 450, y: 650, type: "power", active: true },
+  { id: 2, x: 150, y: 300, type: "shield", active: true },
+  { id: 3, x: 450, y: 250, type: "power", active: true },
+];
 
 export class System {
   private turnIndex = 0;
@@ -44,13 +111,28 @@ export class System {
   private get turn() {
     return this.turnOrder[this.turnIndex];
   }
+
   private marbles: Marble[];
   private holes: Hole[] = HOLES;
+
+  private obstacles: Obstacle[] = OBSTACLES.map(
+    (obstacle) => ({ ...obstacle })
+  );
+
+  private items: Item[] = ITEMS.map(
+    (item) => ({ ...item })
+  );
+
   private state: State = "대기 중";
+
   debugInfo: string;
 
-  constructor(private readonly turnOrder: readonly number[], private renderFunction: RenderFunction) {
+  constructor(
+    private readonly turnOrder: readonly number[],
+    private renderFunction: RenderFunction
+  ) {
     this.marbles = [];
+
     for (let i = 0; i < turnOrder.length; i += 1) {
       this.marbles.push({
         id: i,
@@ -60,28 +142,70 @@ export class System {
         y: 1200,
         alive: true,
         inHole: true,
+        shield: false,
+        power: false,
       });
     }
+
     this.debugInfo = `r:${MOVE_RANDOM}`;
   }
 
+  // 장애물은 게임이 진행되는 동안 계속 회전합니다.
+  update(delta: number) {
+    if (delta <= 0) return;
+
+    const frameScale = delta / 16.666;
+
+    for (const obstacle of this.obstacles) {
+      obstacle.angle += obstacle.speed * frameScale;
+    }
+
+    this.render();
+  }
+
   moveMarble(x: number, y: number) {
+    if (this.state !== "대기 중") return;
+
     x = randomNumber(x - MOVE_RANDOM, x + MOVE_RANDOM);
     y = randomNumber(y - MOVE_RANDOM, y + MOVE_RANDOM);
-    x = clamp(x, 10, GAME_WIDTH - 10);
-    y = clamp(y, 10, GAME_HEIGHT - 10);
+
+    x = clamp(x, MARBLE_RADIUS, GAME_WIDTH - MARBLE_RADIUS);
+    y = clamp(y, MARBLE_RADIUS, GAME_HEIGHT - MARBLE_RADIUS);
+
     let i = 0;
     const max = 30;
     let startX = 0;
     let startY = 0;
+
+    let velocityX = 0;
+    let velocityY = 0;
+
     this.moveWith((marble) => {
       if (i === 0) {
         startX = marble.x;
         startY = marble.y;
       }
+
       i += 1;
-      marble.x = startX + ((x - startX) / max) * i;
-      marble.y = startY + ((y - startY) / max) * i;
+
+      const nextX = startX + ((x - startX) / max) * i;
+      const nextY = startY + ((y - startY) / max) * i;
+
+      velocityX = nextX - marble.x;
+      velocityY = nextY - marble.y;
+
+      marble.x = nextX;
+      marble.y = nextY;
+
+      const result = this.resolveObstacleCollisions(
+        marble,
+        velocityX,
+        velocityY
+      );
+
+      velocityX = result.vx;
+      velocityY = result.vy;
+
       return i < max;
     }, MOVE_DURATION / max);
   }
@@ -92,35 +216,62 @@ export class System {
     }
 
     const strength = clamp(power, 0, 1);
-    if (strength === 0) {
+
+    if (strength === 0 || this.state !== "대기 중") {
       return;
     }
 
-    let velocityX = Math.cos(angle) * MAX_SHOT_SPEED * strength;
-    let velocityY = Math.sin(angle) * MAX_SHOT_SPEED * strength;
+    const marble = this.marbles[this.turn];
+
+    // 파워 아이템을 가지고 있으면 이번 발사에 적용합니다.
+    const multiplier = marble.power ? POWER_MULTIPLIER : 1;
+
+    if (marble.power) {
+      marble.power = false;
+    }
+
+    let velocityX =
+      Math.cos(angle) * MAX_SHOT_SPEED * strength * multiplier;
+
+    let velocityY =
+      Math.sin(angle) * MAX_SHOT_SPEED * strength * multiplier;
+
     const minPosition = MARBLE_RADIUS;
     const maxX = GAME_WIDTH - MARBLE_RADIUS;
     const maxY = GAME_HEIGHT - MARBLE_RADIUS;
 
-    this.moveWith((marble) => {
-      let nextX = marble.x + velocityX;
-      let nextY = marble.y + velocityY;
+    this.moveWith((currentMarble) => {
+      let nextX = currentMarble.x + velocityX;
+      let nextY = currentMarble.y + velocityY;
 
       if (nextX < minPosition || nextX > maxX) {
         velocityX *= -WALL_BOUNCE;
         nextX = clamp(nextX, minPosition, maxX);
       }
+
       if (nextY < minPosition || nextY > maxY) {
         velocityY *= -WALL_BOUNCE;
         nextY = clamp(nextY, minPosition, maxY);
       }
 
-      marble.x = nextX;
-      marble.y = nextY;
+      currentMarble.x = nextX;
+      currentMarble.y = nextY;
+
+      const result = this.resolveObstacleCollisions(
+        currentMarble,
+        velocityX,
+        velocityY
+      );
+
+      velocityX = result.vx;
+      velocityY = result.vy;
+
       velocityX *= SHOT_FRICTION;
       velocityY *= SHOT_FRICTION;
 
-      return Math.hypot(velocityX, velocityY) >= MIN_SHOT_SPEED;
+      return (
+        Math.hypot(velocityX, velocityY) >= MIN_SHOT_SPEED
+      );
     }, SHOT_FRAME_DURATION);
   }
 
@@ -128,27 +279,47 @@ export class System {
     if (this.state !== "대기 중") {
       return;
     }
+
     this.nextTurn();
     this.render();
   }
 
-  private moveWith(advance: (marble: Marble) => boolean, interval: number) {
+  private moveWith(
+    advance: (marble: Marble) => boolean,
+    interval: number
+  ) {
     if (this.state !== "대기 중") {
-      throw Error("not 대기 중");
+      return;
+    }
+
+    const marble = this.marbles[this.turn];
+
+    if (!marble || !marble.alive) {
+      return;
     }
 
     this.state = "이동 중";
-    const marble = this.marbles[this.turn];
     marble.inHole = false;
 
+    let finished = false;
+
     const finishTurn = () => {
+      if (finished) return;
+
+      finished = true;
       this.state = "대기 중";
+
       this.nextTurn();
       this.render();
     };
 
     const step = () => {
+      if (finished) return;
+
       const keepMoving = advance(marble);
+
+      this.collectItems(marble);
+
       if (this.checkCollision(marble)) {
         finishTurn();
         return;
@@ -166,53 +337,211 @@ export class System {
     step();
   }
 
+  // 회전 장애물과 구슬의 충돌 및 튕김 처리
+  private resolveObstacleCollisions(
+    marble: Marble,
+    vx: number,
+    vy: number
+  ): { vx: number; vy: number } {
+    for (const obstacle of this.obstacles) {
+      const halfLength = obstacle.length / 2;
+
+      const cos = Math.cos(obstacle.angle);
+      const sin = Math.sin(obstacle.angle);
+
+      const x1 = obstacle.x - cos * halfLength;
+      const y1 = obstacle.y - sin * halfLength;
+      const x2 = obstacle.x + cos * halfLength;
+      const y2 = obstacle.y + sin * halfLength;
+
+      const closest = closestPointOnSegment(
+        marble.x,
+        marble.y,
+        x1,
+        y1,
+        x2,
+        y2
+      );
+
+      let dx = marble.x - closest.x;
+      let dy = marble.y - closest.y;
+
+      let distance = Math.hypot(dx, dy);
+
+      const minDistance =
+        MARBLE_RADIUS + obstacle.thickness / 2;
+
+      if (distance >= minDistance) {
+        continue;
+      }
+
+      let nx: number;
+      let ny: number;
+
+      if (distance > 0.001) {
+        nx = dx / distance;
+        ny = dy / distance;
+      } else {
+        nx = -sin;
+        ny = cos;
+
+        if (vx * nx + vy * ny > 0) {
+          nx *= -1;
+          ny *= -1;
+        }
+
+        distance = 0;
+      }
+
+      const dot = vx * nx + vy * ny;
+
+      // 장애물 안쪽에 들어간 구슬을 바깥으로 밀어냅니다.
+      const pushDistance = minDistance - distance + 0.5;
+
+      marble.x += nx * pushDistance;
+      marble.y += ny * pushDistance;
+
+      // 장애물 쪽으로 움직일 때만 반사합니다.
+      if (dot < 0) {
+        vx -= 2 * dot * nx;
+        vy -= 2 * dot * ny;
+
+        vx *= WALL_BOUNCE;
+        vy *= WALL_BOUNCE;
+      }
+    }
+
+    return { vx, vy };
+  }
+
+  // 아이템 획득 처리
+  private collectItems(marble: Marble) {
+    for (const item of this.items) {
+      if (!item.active) continue;
+
+      if (
+        collision(
+          item.x,
+          item.y,
+          marble.x,
+          marble.y,
+          ITEM_RADIUS,
+          MARBLE_RADIUS
+        )
+      ) {
+        if (item.type === "shield") {
+          marble.shield = true;
+        } else {
+          marble.power = true;
+        }
+
+        item.active = false;
+        this.render();
+
+        // 10초 뒤 아이템 재생성
+        setTimeout(() => {
+          item.active = true;
+          this.render();
+        }, RESPAWN_TIME);
+      }
+    }
+  }
+
   private nextTurn() {
-    do {
-      this.turnIndex = (this.turnIndex + 1) % this.turnOrder.length;
-    } while (!this.marbles[this.turn].alive);
+    if (this.marbles.every((marble) => !marble.alive)) {
+      return;
+    }
+
+    for (let i = 0; i < this.turnOrder.length; i += 1) {
+      this.turnIndex =
+        (this.turnIndex + 1) % this.turnOrder.length;
+
+      if (this.marbles[this.turn]?.alive) {
+        return;
+      }
+    }
   }
 
   private checkCollision(marble: Marble): boolean {
     if (!marble.lion) {
       const targetHole = this.holes[marble.hole];
 
-      if (collision(targetHole.x, targetHole.y, marble.x, marble.y, HOLE_RADIUS, MARBLE_RADIUS)) {
+      if (
+        targetHole &&
+        collision(
+          targetHole.x,
+          targetHole.y,
+          marble.x,
+          marble.y,
+          HOLE_RADIUS,
+          MARBLE_RADIUS
+        )
+      ) {
         this.nextHole(marble);
         return true;
       }
     }
 
     for (const otherMarble of this.marbles) {
-      if (otherMarble.id === marble.id || otherMarble.inHole || !otherMarble.alive) {
+      if (
+        otherMarble.id === marble.id ||
+        otherMarble.inHole ||
+        !otherMarble.alive
+      ) {
         continue;
       }
+
       if (
-        collision(otherMarble.x, otherMarble.y, marble.x, marble.y, MARBLE_RADIUS, MARBLE_RADIUS)
+        collision(
+          otherMarble.x,
+          otherMarble.y,
+          marble.x,
+          marble.y,
+          MARBLE_RADIUS,
+          MARBLE_RADIUS
+        )
       ) {
         if (marble.lion) {
-          otherMarble.alive = false;
+          // 사자가 보호막을 가진 구슬을 공격하면
+          // 보호막만 사라집니다.
+          if (otherMarble.shield) {
+            otherMarble.shield = false;
+          } else {
+            otherMarble.alive = false;
+          }
+
           return true;
         }
 
         if (otherMarble.lion) {
-          marble.alive = false;
+          // 보호막이 있으면 사자의 공격을 한 번 방어합니다.
+          if (marble.shield) {
+            marble.shield = false;
+          } else {
+            marble.alive = false;
+          }
+
           return true;
         }
 
         this.nextHole(marble);
-
         return true;
       }
     }
+
     return false;
   }
 
   private nextHole(marble: Marble) {
     const targetHole = this.holes[marble.hole];
+
+    if (!targetHole) return;
+
     marble.inHole = true;
     marble.x = targetHole.x;
     marble.y = targetHole.y;
     marble.hole += 1;
+
     if (marble.hole === this.holes.length) {
       marble.lion = true;
     }
@@ -223,14 +552,56 @@ export class System {
       turn: this.turn,
       holes: this.holes,
       marbles: this.marbles,
+      obstacles: this.obstacles,
+      items: this.items,
       state: this.state,
     });
   }
 }
 
-function collision(x1: number, y1: number, x2: number, y2: number, d1: number, d2: number) {
-  const distance = Math.sqrt(Math.pow(x1 - x2, 2) + Math.pow(y1 - y2, 2));
+function collision(
+  x1: number,
+  y1: number,
+  x2: number,
+  y2: number,
+  d1: number,
+  d2: number
+) {
+  const distance = Math.sqrt(
+    Math.pow(x1 - x2, 2) +
+    Math.pow(y1 - y2, 2)
+  );
+
   return distance <= d1 + d2;
+}
+
+function closestPointOnSegment(
+  px: number,
+  py: number,
+  x1: number,
+  y1: number,
+  x2: number,
+  y2: number
+) {
+  const dx = x2 - x1;
+  const dy = y2 - y1;
+
+  const lengthSquared = dx * dx + dy * dy;
+
+  if (lengthSquared === 0) {
+    return { x: x1, y: y1 };
+  }
+
+  const t = clamp(
+    ((px - x1) * dx + (py - y1) * dy) / lengthSquared,
+    0,
+    1
+  );
+
+  return {
+    x: x1 + t * dx,
+    y: y1 + t * dy,
+  };
 }
 
 function randomNumber(min: number, max: number) {
@@ -238,17 +609,8 @@ function randomNumber(min: number, max: number) {
 }
 
 function clamp(v: number, min: number, max: number) {
-  if (v < min) {
-    return min;
-  }
-  if (v > max) {
-    return max;
-  }
+  if (v < min) return min;
+  if (v > max) return max;
   return v;
 }
 
-const MAX_SHOT_SPEED = 24;
-const SHOT_FRICTION = 0.94;
-const MIN_SHOT_SPEED = 0.35;
-const WALL_BOUNCE = 0.72;
-const SHOT_FRAME_DURATION = 16;

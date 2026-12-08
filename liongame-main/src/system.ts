@@ -39,15 +39,19 @@ const MARBLE_RADIUS = 25 / 2;
 const HOLE_RADIUS = 35 / 2;
 
 export class System {
-  private turn: number = 0;
+  private turnIndex = 0;
+
+  private get turn() {
+    return this.turnOrder[this.turnIndex];
+  }
   private marbles: Marble[];
   private holes: Hole[] = HOLES;
   private state: State = "대기 중";
   debugInfo: string;
 
-  constructor(private marbleCount: number, private renderFunction: RenderFunction) {
+  constructor(private readonly turnOrder: readonly number[], private renderFunction: RenderFunction) {
     this.marbles = [];
-    for (let i = 0; i < marbleCount; i += 1) {
+    for (let i = 0; i < turnOrder.length; i += 1) {
       this.marbles.push({
         id: i,
         hole: 0,
@@ -163,14 +167,9 @@ export class System {
   }
 
   private nextTurn() {
-    this.turn += 1;
-    if (this.turn === this.marbleCount) {
-      this.turn = 0;
-    }
-    const turnMarble = this.marbles[this.turn];
-    if (!turnMarble.alive) {
-      this.nextTurn();
-    }
+    do {
+      this.turnIndex = (this.turnIndex + 1) % this.turnOrder.length;
+    } while (!this.marbles[this.turn].alive);
   }
 
   private checkCollision(marble: Marble): boolean {

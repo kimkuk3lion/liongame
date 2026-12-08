@@ -5,6 +5,8 @@ export type GameSetup = {
   mode: GameMode;
   playerKinds: PlayerKind[];
   localPlayer: number;
+  playerNames: string[];
+  turnOrder: number[];
   roomCode?: string;
 };
 
@@ -20,13 +22,14 @@ export type ShotAction = {
 };
 
 type Room = RoomSnapshot & {
+  turnOrder?: number[];
   listeners: Set<(room: RoomSnapshot) => void>;
 };
 
 export interface NetworkAdapter {
-  createRoom(): RoomSnapshot;
+  createRoom(nickname?: string): RoomSnapshot;
   getRoom(code: string): RoomSnapshot | undefined;
-  joinRoom(code: string): number;
+  joinRoom(code: string, nickname?: string): number;
   subscribeToRoom(code: string, listener: (room: RoomSnapshot) => void): () => void;
   leaveRoom(code: string, playerIndex: number): void;
   startRoom(code: string, playerIndex: number): GameSetup;
@@ -39,7 +42,7 @@ class LocalNetworkAdapter implements NetworkAdapter {
   private readonly rooms = new Map<string, Room>();
   private readonly shotListeners = new Map<string, Set<(action: ShotAction) => void>>();
 
-  createRoom(): RoomSnapshot {
+  createRoom(nickname?: string): RoomSnapshot {
     let code = "";
     do {
       code = Math.random().toString(36).slice(2, 8).toUpperCase();
@@ -47,7 +50,7 @@ class LocalNetworkAdapter implements NetworkAdapter {
 
     const room: Room = {
       code,
-      players: ["플레이어 1", null, null, null],
+      players: [playerName(nickname, 0), null, null, null],
       listeners: new Set(),
     };
     this.rooms.set(code, room);
@@ -59,7 +62,7 @@ class LocalNetworkAdapter implements NetworkAdapter {
     return room ? this.snapshot(room) : undefined;
   }
 
-  joinRoom(code: string): number {
+  joinRoom(code: string, nickname?: string): number {
     const room = this.rooms.get(code.toUpperCase());
     if (!room) {
       throw new Error("해당 방을 찾을 수 없습니다.");
@@ -70,7 +73,7 @@ class LocalNetworkAdapter implements NetworkAdapter {
       throw new Error("방 인원이 가득 찼습니다.");
     }
 
-    room.players[playerIndex] = `플레이어 ${playerIndex + 1}`;
+    room.players[playerIndex] = playerName(nickname, playerIndex);
     this.notify(room);
     return playerIndex;
   }
@@ -104,8 +107,11 @@ class LocalNetworkAdapter implements NetworkAdapter {
     if (!room) {
       throw new Error("해당 방을 찾을 수 없습니다.");
     }
+    room.turnOrder ??= shuffledOrder(room.players.length);
     return {
       mode: "room",
+      turnOrder: [...room.turnOrder],
+      playerNames: room.players.map((name, i) => name ?? `봇 ${i + 1}`),
       roomCode: room.code,
       localPlayer: playerIndex,
       playerKinds: room.players.map((player) => (player ? "human" : "bot")),
@@ -152,18 +158,37 @@ class LocalNetworkAdapter implements NetworkAdapter {
 
 export const network: NetworkAdapter = new LocalNetworkAdapter();
 
-export function soloGameSetup(): GameSetup {
+function playerName(name: string | undefined, index: number) {
+  return name?.trim() || `플레이어 ${index + 1}`;
+}
+
+function shuffledOrder(count: number): number[] {
+  const order = Array.from({ length: count }, (_, index) => index);
+  for (let i = count - 1; i > 0; i--) {
+    const j = Math.floor(Math.random() * (i + 1));
+    [order[i], order[j]] = [order[j], order[i]];
+  }
+  return order;
+}
+
+export function soloGameSetup(names: string[] = []): GameSetup {
   return {
     mode: "solo",
+    playerNames: Array.from({ length: 4 }, (_, i) => playerName(names[i], i)),
+    turnOrder: shuffledOrder(4),
     playerKinds: ["human", "human", "human", "human"],
     localPlayer: -1,
   };
 }
 
-export function matchmakingGameSetup(playerCount = 1): GameSetup {
+export function matchmakingGameSetup(playerCount = 1, nickname = ""): GameSetup {
   const humanCount = Math.max(1, Math.min(4, playerCount));
   return {
     mode: "matchmaking",
+    turnOrder: shuffledOrder(4),
+    playerNames: Array.from({ length: 4 }, (_, i) =>
+      i < humanCount ? playerName(i === 0 ? nickname : undefined, i) : `봇 ${i + 1}`
+    ),
     playerKinds: Array.from({ length: 4 }, (_, index) =>
       index < humanCount ? "human" : "bot"
     ),

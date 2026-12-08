@@ -43,6 +43,12 @@ export class Game extends Scene {
       color: "#ffffff", 
       fontSize: 20,
     });
+    const turnOrderLabel = setup.turnOrder.map((id) => id + 1).join(" → ");
+    this.add.text(584, 32, `순서  ${turnOrderLabel}`, {
+      fontFamily: "Jua, sans-serif",
+      color: "#e5d7f5",
+      fontSize: "18px",
+    }).setOrigin(1, 0.5);
     const guideLine = this.add.graphics().setDepth(99);
     const turnTimerText = this.add
       .text(300, 32, "15", {
@@ -196,7 +202,7 @@ export class Game extends Scene {
     };
 
     let init = false;
-    const system = new System(4, (args) => {
+    const system = new System(setup.turnOrder, (args) => {
       if (!init) {
         init = true;
         args.marbles.forEach((_, i) => {
@@ -259,7 +265,8 @@ args.holes.forEach((hole) => {
 });
       }
 
-      descriptionText.setText(`턴: ${args.turn + 1}\n상태: ${args.state}`); // 💡 턴과 상태 표시
+      const activeName = `${args.turn + 1}번 · ${setup.playerNames[args.turn]}`;
+      descriptionText.setText(`${activeName}\n상태: ${args.state}`);
       if (currentTurn !== args.turn) {
         currentTurn = args.turn;
         turnTimeRemaining = 15;
@@ -305,7 +312,7 @@ args.holes.forEach((hole) => {
         const txt = marbleLabelTexts[i];
         txt.setX(marble.x - 13);
         txt.setY(marble.y - 17); 
-        txt.setText(`${marble.id}`); 
+        txt.setText(`${marble.id + 1}`); 
         txt.setAlpha(myTurn ? 1 : 0.3); // 💡 내 턴이면 글자 선명, 아니면 흐리게
 
         if (!marble.lion) {  
@@ -326,7 +333,7 @@ args.holes.forEach((hole) => {
 
       if (isIdle && setup.playerKinds[args.turn] === "bot" && botTurn !== args.turn) {
         botTurn = args.turn;
-        descriptionText.setText(`턴: ${args.turn + 1}\n상태: AI 조준 중`);
+        descriptionText.setText(`${activeName}\n상태: AI 조준 중`);
         botThinkTimer = this.time.delayedCall(1000, () => {
           if (currentTurn !== args.turn || !turnTimerActive) {
             return;

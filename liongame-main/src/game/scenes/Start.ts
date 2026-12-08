@@ -7,10 +7,12 @@ import {
   soloGameSetup,
 } from "../network";
 
+import { requestNicknames } from "../nickname";
+
 const TUTORIAL_PAGES = [
   {
     title: "조작 방법",
-    body: "좌/우 방향키(ArrowLeft, ArrowRight)로 발사 각도를 조절하고,\n스페이스바(Space)를 길게 눌러 파워 게이지를 조절한 뒤\n떼면 구슬이 발사됩니다.\n모바일은 화면 하단의 ◀/▶ 및 원형 파워 버튼을 사용하세요.",
+    body: "← → 방향키로 조준하고 ↑ ↓로 미세 조절합니다.\n스페이스바를 길게 눌러 힘을 모으고\n손을 떼면 구슬이 발사됩니다.\n모바일은 ◀ ▶ 버튼과 파워 버튼을 사용하세요.",
   },
   {
     title: "승리 목표",
@@ -271,15 +273,28 @@ export class Start extends Scene {
       modeContainer.add([overlay, card, heading, caption]);
     };
 
+    let soloNames: string[] = [];
+    let nickname = "";
+    const withNickname = (next: () => void) => requestNicknames(
+      this, ["내 닉네임"], [nickname], ([name]) => {
+        nickname = name;
+        next();
+      }
+    );
     const showModeMenu = () => {
       createModePanel("게임 모드 선택", "원하는 방식으로 사자 구슬 게임을 시작하세요.");
-      createModeButton(300, 555, "솔로", 0x39d353, () => launchGame(soloGameSetup()));
-      createModeButton(300, 665, "방 만들기", 0x7545a5, () => {
-        const room = network.createRoom();
-        showRoomLobby(room.code, 0);
+      createModeButton(300, 555, "솔로", 0x39d353, () => {
+        requestNicknames(this, ["1번 · 분홍", "2번 · 하늘", "3번 · 초록", "4번 · 노랑"], soloNames, (names) => {
+          soloNames = names;
+          launchGame(soloGameSetup(names));
+        });
       });
-      createModeButton(300, 775, "방 찾기", 0x553878, showRoomSearch);
-      createModeButton(300, 885, "랜덤 매칭", 0xff007f, showMatchmaking);
+      createModeButton(300, 665, "방 만들기", 0x7545a5, () => withNickname(() => {
+        const room = network.createRoom(nickname);
+        showRoomLobby(room.code, 0);
+      }));
+      createModeButton(300, 775, "방 찾기", 0x553878, () => withNickname(showRoomSearch));
+      createModeButton(300, 885, "랜덤 매칭", 0xff007f, () => withNickname(showMatchmaking));
       createModeButton(300, 990, "돌아가기", 0x553878, clearModeUI, 250, 64);
     };
 
@@ -321,7 +336,7 @@ export class Start extends Scene {
 
       const joinRoom = () => {
         try {
-          const playerIndex = network.joinRoom(roomCode.trim());
+          const playerIndex = network.joinRoom(roomCode.trim(), nickname);
           showRoomLobby(roomCode.trim().toUpperCase(), playerIndex);
         } catch (error) {
           errorText.setText(error instanceof Error ? error.message : "방에 입장할 수 없습니다.");
@@ -566,7 +581,7 @@ export class Start extends Scene {
         status.setText(`매칭 중... (${Math.min(4, playerCount)}/4)`);
         if (playerCount >= 4) {
           matchComplete = true;
-          launchGame(matchmakingGameSetup(playerCount));
+          launchGame(matchmakingGameSetup(playerCount, nickname));
         }
       });
       if (matchComplete) {
@@ -583,7 +598,7 @@ export class Start extends Scene {
               countdown.setColor("#ff3355");
             }
             if (remaining === 0) {
-              launchGame(matchmakingGameSetup());
+              launchGame(matchmakingGameSetup(1, nickname));
             }
           },
         });
@@ -615,6 +630,7 @@ export class Start extends Scene {
       x: number,
       y: number,
       width: number,
+      height: number,
       label: string,
       color: number,
       onClick: () => void
@@ -623,12 +639,12 @@ export class Start extends Scene {
       const drawButton = (fillColor: number) => {
         button.clear();
         button.fillStyle(fillColor, 1);
-        button.fillRoundedRect(0, 0, width, 64, 14);
+        button.fillRoundedRect(0, 0, width, height, height / 5);
       };
       drawButton(color);
-      button.setPosition(x - width / 2, y - 32);
+      button.setPosition(x - width / 2, y - height / 2);
       button.setInteractive(
-        new Phaser.Geom.Rectangle(0, 0, width, 64),
+        new Phaser.Geom.Rectangle(0, 0, width, height),
         Phaser.Geom.Rectangle.Contains
       );
       button.on("pointerover", () => drawButton(0x7545a5));
@@ -676,7 +692,7 @@ export class Start extends Scene {
       card.strokeRoundedRect(50, 365, 500, 570, 28);
 
       pageTitle = this.add
-        .text(GAME_WIDTH / 2, 445, "", {
+        .text(GAME_WIDTH / 2, 412, "", {
           color: "#00f0ff",
           fontFamily: "Jua, sans-serif",
           fontSize: "38px",
@@ -684,38 +700,38 @@ export class Start extends Scene {
         })
         .setOrigin(0.5);
       pageIndicator = this.add
-        .text(GAME_WIDTH / 2, 500, "", {
+        .text(GAME_WIDTH / 2, 468, "", {
           color: "#ff58b8",
           fontFamily: "Jua, sans-serif",
           fontSize: "20px",
         })
         .setOrigin(0.5);
       pageBody = this.add
-        .text(GAME_WIDTH / 2, 625, "", {
+        .text(GAME_WIDTH / 2, 525, "", {
           color: "#ffffff",
           fontFamily: "Jua, sans-serif",
           fontSize: "23px",
           align: "center",
-          lineSpacing: 16,
+          lineSpacing: 8,
           wordWrap: { width: 430 },
         })
-        .setOrigin(0.5);
+        .setOrigin(0.5, 0);
       tutorialContainer.add([overlay, card, pageTitle, pageIndicator, pageBody]);
 
-      previousButton = createTutorialButton(165, 765, 180, "이전", 0x553878, () => {
+      previousButton = createTutorialButton(165, 765, 90, 32, "이전", 0x553878, () => {
         if (pageIndex > 0) {
           pageIndex -= 1;
           updateTutorialPage();
         }
       });
-      nextButton = createTutorialButton(435, 765, 180, "다음", 0x553878, () => {
+      nextButton = createTutorialButton(435, 765, 90, 32, "다음", 0x553878, () => {
         if (pageIndex < TUTORIAL_PAGES.length - 1) {
           pageIndex += 1;
           updateTutorialPage();
         }
       });
-      createTutorialButton(165, 855, 180, "닫기", 0x7545a5, closeTutorial);
-      createTutorialButton(435, 855, 180, "게임 시작", 0x39d353, startGame);
+      createTutorialButton(165, 855, 135, 48, "닫기", 0x7545a5, closeTutorial);
+      createTutorialButton(435, 855, 135, 48, "게임 시작", 0x39d353, startGame);
       updateTutorialPage();
     };
 

@@ -13,6 +13,7 @@ export type GameSetup = {
 export type RoomSnapshot = {
   code: string;
   players: (string | null)[];
+  nicknameReady: boolean[];
 };
 
 export type ShotAction = {
@@ -30,6 +31,7 @@ export interface NetworkAdapter {
   createRoom(nickname?: string): RoomSnapshot;
   getRoom(code: string): RoomSnapshot | undefined;
   joinRoom(code: string, nickname?: string): number;
+  setPlayerNickname(code: string, playerIndex: number, nickname: string): void;
   subscribeToRoom(code: string, listener: (room: RoomSnapshot) => void): () => void;
   leaveRoom(code: string, playerIndex: number): void;
   startRoom(code: string, playerIndex: number): GameSetup;
@@ -51,6 +53,7 @@ class LocalNetworkAdapter implements NetworkAdapter {
     const room: Room = {
       code,
       players: [playerName(nickname, 0), null, null, null],
+      nicknameReady: [nickname !== undefined, false, false, false],
       listeners: new Set(),
     };
     this.rooms.set(code, room);
@@ -74,8 +77,19 @@ class LocalNetworkAdapter implements NetworkAdapter {
     }
 
     room.players[playerIndex] = playerName(nickname, playerIndex);
+    room.nicknameReady[playerIndex] = nickname !== undefined;
     this.notify(room);
     return playerIndex;
+  }
+
+  setPlayerNickname(code: string, playerIndex: number, nickname: string): void {
+    const room = this.rooms.get(code.toUpperCase());
+    if (!room || !Number.isInteger(playerIndex) || room.players[playerIndex] == null) {
+      throw new Error("해당 참가자를 찾을 수 없습니다.");
+    }
+    room.players[playerIndex] = playerName(nickname.slice(0, 8), playerIndex);
+    room.nicknameReady[playerIndex] = true;
+    this.notify(room);
   }
 
   subscribeToRoom(code: string, listener: (room: RoomSnapshot) => void): () => void {
@@ -99,6 +113,7 @@ class LocalNetworkAdapter implements NetworkAdapter {
       return;
     }
     room.players[playerIndex] = null;
+    room.nicknameReady[playerIndex] = false;
     this.notify(room);
   }
 
@@ -106,6 +121,12 @@ class LocalNetworkAdapter implements NetworkAdapter {
     const room = this.rooms.get(code.toUpperCase());
     if (!room) {
       throw new Error("해당 방을 찾을 수 없습니다.");
+    }
+    if (!Number.isInteger(playerIndex) || room.players[playerIndex] == null) {
+      throw new Error("해당 참가자를 찾을 수 없습니다.");
+    }
+    if (room.players.some((name, index) => name !== null && !room.nicknameReady[index])) {
+      throw new Error("모든 참가자가 닉네임 설정을 완료해야 합니다.");
     }
     room.turnOrder ??= shuffledOrder(room.players.length);
     return {
@@ -147,7 +168,7 @@ class LocalNetworkAdapter implements NetworkAdapter {
   }
 
   private snapshot(room: Room): RoomSnapshot {
-    return { code: room.code, players: [...room.players] };
+    return { code: room.code, players: [...room.players], nicknameReady: [...room.nicknameReady] };
   }
 
   private notify(room: Room): void {

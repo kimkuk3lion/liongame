@@ -5,6 +5,7 @@ export function requestNicknames(
   initialNames: string[],
   onConfirm: (names: string[]) => void
 ) {
+  if (document.querySelector(".nickname-dialog")) return;
   const dialog = document.createElement("dialog");
   dialog.className = "nickname-dialog";
   dialog.setAttribute("aria-labelledby", "nickname-title");
@@ -33,16 +34,34 @@ export function requestNicknames(
   const cancel = document.createElement("button");
   cancel.type = "button";
   cancel.textContent = "뒤로";
-  cancel.onclick = () => dialog.close();
+  cancel.onclick = () => dialog.close("cancel");
   const confirm = document.createElement("button");
   confirm.type = "submit";
   confirm.value = "confirm";
-  confirm.textContent = "계속";
+  confirm.textContent = "확인 / 기본 이름 사용";
   actions.append(cancel, confirm);
   form.append(actions);
   dialog.append(form);
   document.body.append(dialog);
-  const cleanup = () => dialog.remove();
+  const inputEnabled = scene.input.enabled;
+  const keyboard = scene.input.keyboard;
+  const keyboardEnabled = keyboard?.enabled;
+  scene.input.enabled = false;
+  if (keyboard) keyboard.enabled = false;
+  const cleanup = () => {
+    scene.events.off("shutdown", cleanup);
+    dialog.remove();
+    scene.input.enabled = inputEnabled;
+    if (keyboard && keyboardEnabled !== undefined) keyboard.enabled = keyboardEnabled;
+  };
+  form.addEventListener("submit", (event) => {
+    event.preventDefault();
+    dialog.close("confirm");
+  });
+  dialog.addEventListener("cancel", (event) => {
+    event.preventDefault();
+    dialog.close("cancel");
+  });
   scene.events.once("shutdown", cleanup);
   dialog.addEventListener("close", () => {
     scene.events.off("shutdown", cleanup);

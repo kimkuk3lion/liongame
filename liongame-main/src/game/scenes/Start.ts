@@ -142,7 +142,8 @@ export class Start extends Scene {
       );
       button.on("pointerover", () => drawButton(0x75ff79));
       button.on("pointerout", () => drawButton(fillColor));
-      button.on("pointerdown", onClick);
+      // Defer UI replacement until Phaser finishes dispatching this pointer event.
+      button.on("pointerdown", () => this.time.delayedCall(0, onClick));
 
       this.add
         .text(x, y, label, {
@@ -230,7 +231,8 @@ export class Start extends Scene {
       );
       button.on("pointerover", () => drawButton(0x75ff79));
       button.on("pointerout", () => drawButton(color));
-      button.on("pointerdown", onClick);
+      // Defer UI replacement until Phaser finishes dispatching this pointer event.
+      button.on("pointerdown", () => this.time.delayedCall(0, onClick));
       const text = this.add
         .text(x, y, label, {
           color: "#ffffff",
@@ -289,11 +291,11 @@ export class Start extends Scene {
           launchGame(soloGameSetup(names));
         });
       });
-      createModeButton(300, 665, "방 만들기", 0x7545a5, () => withNickname(() => {
-        const room = network.createRoom(nickname);
+      createModeButton(300, 665, "방 만들기", 0x7545a5, () => {
+        const room = network.createRoom();
         showRoomLobby(room.code, 0);
-      }));
-      createModeButton(300, 775, "방 찾기", 0x553878, () => withNickname(showRoomSearch));
+      });
+      createModeButton(300, 775, "방 찾기", 0x553878, showRoomSearch);
       createModeButton(300, 885, "랜덤 매칭", 0xff007f, () => withNickname(showMatchmaking));
       createModeButton(300, 990, "돌아가기", 0x553878, clearModeUI, 250, 64);
     };
@@ -336,7 +338,7 @@ export class Start extends Scene {
 
       const joinRoom = () => {
         try {
-          const playerIndex = network.joinRoom(roomCode.trim(), nickname);
+          const playerIndex = network.joinRoom(roomCode.trim());
           showRoomLobby(roomCode.trim().toUpperCase(), playerIndex);
         } catch (error) {
           errorText.setText(error instanceof Error ? error.message : "방에 입장할 수 없습니다.");
@@ -374,31 +376,56 @@ export class Start extends Scene {
       createModePanel("대기실", `방 코드  ${code}`);
       const slots = [0, 1, 2, 3].map((index) =>
         this.add
-          .text(GAME_WIDTH / 2, 535 + index * 90, "", {
+          .text(GAME_WIDTH / 2, 510 + index * 60, "", {
             color: "#ffffff",
             fontFamily: "Jua, sans-serif",
-            fontSize: "25px",
+            fontSize: "21px",
             align: "center",
           })
           .setOrigin(0.5)
       );
-      modeContainer?.add(slots);
+      const errorText = this.add.text(300, 805, "", {
+        color: "#ff58b8", fontFamily: "Jua, sans-serif", fontSize: "19px",
+        align: "center", wordWrap: { width: 450 },
+      }).setOrigin(0.5);
+      modeContainer?.add([...slots, errorText]);
       roomSubscription = network.subscribeToRoom(code, (room) => {
+        errorText.setText("");
         slots.forEach((slot, index) => {
-          slot.setText(`P${index + 1}  ·  ${room.players[index] ?? "대기 중"}`);
-          slot.setColor(room.players[index] ? "#00f0ff" : "#a996c0");
+          const name = room.players[index];
+          const state = name === null ? "" : room.nicknameReady[index] ? " · 준비 완료" : " · 닉네임 미설정";
+          slot.setText(`P${index + 1}  ·  ${name ?? "대기 중"}${state}`);
+          slot.setColor(name === null ? "#a996c0" : "#00f0ff");
         });
       });
-      createModeButton(300, 945, "게임 시작", 0x39d353, () => {
+      const tryStart = () => {
         try {
           launchGame(network.startRoom(code, localPlayer));
         } catch (error) {
-          const message = error instanceof Error ? error.message : "게임을 시작할 수 없습니다.";
-          slots[3]?.setText(message);
-          slots[3]?.setColor("#ff58b8");
+          errorText.setText(error instanceof Error ? error.message : "게임을 시작할 수 없습니다.");
         }
-      }, 250, 72);
-      createModeButton(300, 1025, "나가기", 0x553878, () => {
+      };
+      const setNickname = (startAfterConfirm = false) => {
+        const room = network.getRoom(code);
+        requestNicknames(this, ["내 닉네임"], [room?.nicknameReady[localPlayer] ? room.players[localPlayer] ?? "" : nickname], ([name]) => {
+          try {
+            network.setPlayerNickname(code, localPlayer, name);
+            nickname = name;
+            if (startAfterConfirm) tryStart();
+          } catch (error) {
+            errorText.setText(error instanceof Error ? error.message : "닉네임을 설정할 수 없습니다.");
+          }
+        });
+      };
+      createModeButton(300, 755, "닉네임 설정", 0x7545a5, () => setNickname(), 250, 60);
+      createModeButton(300, 875, "게임 시작", 0x39d353, () => {
+        if (!network.getRoom(code)?.nicknameReady[localPlayer]) {
+          setNickname(true);
+        } else {
+          tryStart();
+        }
+      }, 250, 64);
+      createModeButton(300, 965, "나가기", 0x553878, () => {
         roomSubscription?.();
         roomSubscription = undefined;
         network.leaveRoom(code, localPlayer);
@@ -649,7 +676,8 @@ export class Start extends Scene {
       );
       button.on("pointerover", () => drawButton(0x7545a5));
       button.on("pointerout", () => drawButton(color));
-      button.on("pointerdown", onClick);
+      // Defer UI replacement until Phaser finishes dispatching this pointer event.
+      button.on("pointerdown", () => this.time.delayedCall(0, onClick));
 
       const buttonLabel = this.add
         .text(x, y, label, {

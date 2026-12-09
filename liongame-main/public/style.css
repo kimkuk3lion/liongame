@@ -40,9 +40,10 @@ body {
 .nickname-actions button[type=submit] { background: #78df70; color: #171222; }
 
 #sound-open {
-  position: fixed; z-index: 5; bottom: max(6px,env(safe-area-inset-bottom)); right: max(6px,env(safe-area-inset-right));
-  width: 44px; height: 44px; border: 1px solid #aa87cc; border-radius: 50%;
-  background: #291d40; color: #91eff5; font-size: 23px; cursor: pointer;
+  position: fixed; z-index: 5;
+  right: var(--sound-right, 8px); top: var(--sound-top, 12vh);
+  min-height: 44px; padding: 0 10px; border: 1px solid #75e3df; border-radius: 12px;
+  background: #291d40; color: #fff; font: bold 14px system-ui, sans-serif; cursor: pointer;
 }
 #sound-panel label { grid-template-columns: 1fr auto; }
 #sound-panel input { grid-column: span 2; width: 100%; height: 40px; margin: 0; accent-color: #75e3df; }

@@ -1,4 +1,4 @@
-import { cue, soundtrack } from "../sound";
+import { addSoundButton, cue, soundtrack } from "../sound";
 import { remote } from "../remote";
 import { Scene } from "phaser";
 import { GAME_HEIGHT, GAME_WIDTH } from "../../constants";
@@ -37,6 +37,7 @@ export class Start extends Scene {
 
   create() {
     soundtrack("menu");
+    addSoundButton(this, 75);
     const background = this.add.graphics();
     background.fillGradientStyle(0x160b2c, 0x160b2c, 0x32105b, 0x32105b, 1);
     background.fillRect(0, 0, GAME_WIDTH, GAME_HEIGHT);

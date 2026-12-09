@@ -1,3 +1,4 @@
+import Phaser from "phaser";
 // Original melodies and synthesized effects, distributed under the project's MIT license.
 const phrases = {
   click: [650], start: [392,494,587], launch: [580,370], ball: [280,395],
@@ -70,8 +71,21 @@ export function cue(name: Cue, delay = 0) {
   if (!context || context.state !== 'running' || document.hidden || settings.muted || !Object.prototype.hasOwnProperty.call(phrases,name)) return;
   phrases[name].forEach((hz,i) => tone(effects,hz,context!.currentTime+delay+i*0.068,name==='click'?0.055:0.14,0.14,'sine'));
 }
+export function addSoundButton(scene: Phaser.Scene, y: number) {
+  const x = scene.scale.width - 28;
+  const icon = scene.add.text(x, y, "♫", {
+    fontFamily: "sans-serif", fontSize: "20px", color: "#ffffff",
+    backgroundColor: "#382552", align: "center",
+  }).setFixedSize(40, 26).setOrigin(0.5).setDepth(500);
+  icon.setInteractive(new Phaser.Geom.Rectangle(-5, -7, 50, 40), Phaser.Geom.Rectangle.Contains);
+  icon.on("pointerdown", () => {
+    cue("click");
+    const panel = document.querySelector<HTMLDialogElement>("#sound-panel")!;
+    if (!panel.open) panel.showModal();
+  });
+}
+
 export function installSound() {
-  const button = document.querySelector<HTMLButtonElement>('#sound-open')!;
   const panel = document.querySelector<HTMLDialogElement>('#sound-panel')!;
   const mute = panel.querySelector<HTMLButtonElement>('#sound-mute')!;
   function save() {
@@ -88,7 +102,6 @@ export function installSound() {
     if (channel==='effects') input.onchange = () => cue('click');
   }
   save();
-  button.onclick = () => { cue('click'); panel.showModal(); };
   mute.onclick = () => { settings.muted = !settings.muted; save(); cue('click'); };
   panel.querySelector('form')!.onsubmit = () => cue('click');
   for (const event of ['pointerdown','touchend','keydown']) window.addEventListener(event,unlock,true);

@@ -1,4 +1,4 @@
-import { cue, soundtrack, type Cue } from "../sound";
+import { addSoundButton, cue, soundtrack, type Cue } from "../sound";
 import { remote, type Payload } from "../remote";
 import type { RenderArgs } from "../../system";
 
@@ -42,6 +42,7 @@ export class Game extends Scene {
     const online = setup.remote === true;
     const host = online && remote.isHost;
     soundtrack("play");
+    addSoundButton(this, 108);
     if (!online || !remote.snapshot?.frame) cue("start");
     let soundId = 0;
     let receivedId = 0;

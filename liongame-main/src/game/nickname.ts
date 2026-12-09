@@ -7,7 +7,7 @@ export function requestNicknames(
 ) {
   if (document.querySelector(".nickname-dialog")) return;
   const dialog = document.createElement("dialog");
-  dialog.className = "nickname-dialog";
+  dialog.className = "game-dialog nickname-dialog";
   dialog.setAttribute("aria-labelledby", "nickname-title");
   const form = document.createElement("form");
   form.method = "dialog";

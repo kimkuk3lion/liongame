@@ -7,7 +7,7 @@ body {
   height: 100%;
 }
 
-.nickname-dialog {
+.game-dialog {
   box-sizing: border-box;
   width: min(360px, calc(100vw - 32px));
   max-height: 90dvh;
@@ -19,13 +19,13 @@ body {
   color: #fff;
   font: 16px/1.4 system-ui, sans-serif;
 }
-.nickname-dialog::backdrop { background: rgb(9 7 17 / 80%); }
-.nickname-dialog form, .nickname-dialog label { display: grid; gap: 6px; }
-.nickname-dialog form { gap: 12px; }
-.nickname-dialog h2, .nickname-dialog p { margin: 0; }
-.nickname-dialog h2 { color: #63eaf1; font-size: 24px; }
-.nickname-dialog p { color: #d5c8e4; font-size: 14px; }
-.nickname-dialog input, .nickname-dialog button {
+.game-dialog::backdrop { background: rgb(9 7 17 / 80%); }
+.game-dialog form, .game-dialog label { display: grid; gap: 6px; }
+.game-dialog form { gap: 12px; }
+.game-dialog h2, .game-dialog p { margin: 0; }
+.game-dialog h2 { color: #63eaf1; font-size: 24px; }
+.game-dialog p { color: #d5c8e4; font-size: 14px; }
+.game-dialog input, .game-dialog button {
   box-sizing: border-box;
   padding: 8px 12px;
   border: 1px solid #805da1;
@@ -34,7 +34,7 @@ body {
   color: #fff;
   background: #160b2c;
 }
-.nickname-dialog input:focus-visible { outline: 2px solid #63eaf1; }
+.game-dialog input:focus-visible { outline: 2px solid #63eaf1; }
 .nickname-actions { display: flex; gap: 10px; margin-top: 4px; }
 .nickname-actions button { flex: 1; background: #553878; cursor: pointer; }
 .nickname-actions button[type=submit] { background: #78df70; color: #171222; }

@@ -74,8 +74,8 @@ export function cue(name: Cue, delay = 0) {
 export function addSoundButton(scene: Phaser.Scene, y: number) {
   const x = scene.scale.width - 28;
   const icon = scene.add.text(x, y, "♫", {
-    fontFamily: "sans-serif", fontSize: "24px", color: "#ffffff",
-    backgroundColor: "#382552", align: "center",
+    fontFamily: "sans-serif", fontSize: "24px", color: "#211638",
+    backgroundColor: "#ffe48a", align: "center",
   }).setFixedSize(46, 32).setOrigin(0.5).setDepth(500);
   icon.setInteractive(new Phaser.Geom.Rectangle(-3, -5, 52, 42), Phaser.Geom.Rectangle.Contains);
   icon.on("pointerdown", () => {

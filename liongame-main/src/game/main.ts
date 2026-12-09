@@ -13,6 +13,7 @@ const config: Types.Core.GameConfig = {
   backgroundColor: "#ffffdd",
   scale: {
     mode: Scale.FIT,
+    expandParent: false,
     autoCenter: Scale.CENTER_BOTH,
   },
   scene: [Start, MainGame],

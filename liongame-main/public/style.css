@@ -39,11 +39,27 @@ body {
 .nickname-actions button { flex: 1; background: #553878; cursor: pointer; }
 .nickname-actions button[type=submit] { background: #78df70; color: #171222; }
 
+body {
+  display: grid;
+  grid-template-rows: auto minmax(0, 1fr);
+  height: 100vh;
+  height: 100dvh;
+}
+.sound-toolbar {
+  display: flex;
+  justify-content: flex-end;
+  padding: env(safe-area-inset-top) max(8px, env(safe-area-inset-right)) 0 0;
+}
+#game-container { min-height: 0; overflow: hidden; }
+#game-container canvas { display: block; }
 #sound-open {
-  position: fixed; z-index: 5;
-  right: var(--sound-right, 8px); top: var(--sound-top, 12vh);
-  min-height: 44px; padding: 0 10px; border: 1px solid #75e3df; border-radius: 12px;
-  background: #291d40; color: #fff; font: bold 14px system-ui, sans-serif; cursor: pointer;
+  display: grid; place-items: center; width: 44px; height: 24px;
+  border: 0; padding: 0; background: transparent; cursor: pointer;
+}
+#sound-open span {
+  display: grid; place-items: center; box-sizing: border-box;
+  width: 30px; height: 15px; border: 1px solid #75e3df; border-radius: 5px;
+  background: #291d40; color: #fff; font: bold 12px/1 system-ui, sans-serif;
 }
 #sound-panel label { grid-template-columns: 1fr auto; }
 #sound-panel input { grid-column: span 2; width: 100%; height: 40px; margin: 0; accent-color: #75e3df; }

@@ -5,7 +5,7 @@ import type { RenderArgs } from '../system';
 
 export type Member = { uid: string; name: string };
 export type Frame = { seq: number; token: number; turn: number; idle: boolean; payload: string; session: string };
-export type Payload = { render: RenderArgs; scores: number[]; result: string; remaining: number; simulation: unknown };
+export type Payload = { sounds?: {id: number; name: import('./sound').Cue}[]; render: RenderArgs; scores: number[]; result: string; remaining: number; simulation: unknown };
 export type RemoteRoom = { meta: { host: string; phase: 'lobby' | 'playing' | 'closed'; order: number[]; session: string }; slots?: Record<string, Member>; presence?: Record<string, { online: boolean; at: number }>; frame?: Frame };
 export type Command = { uid: string; token: number; angle: number; power: number };
 

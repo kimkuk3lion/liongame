@@ -1,3 +1,4 @@
+import { cue, soundtrack } from "../sound";
 import { remote } from "../remote";
 import { Scene } from "phaser";
 import { GAME_HEIGHT, GAME_WIDTH } from "../../constants";
@@ -35,6 +36,7 @@ export class Start extends Scene {
   }
 
   create() {
+    soundtrack("menu");
     const background = this.add.graphics();
     background.fillGradientStyle(0x160b2c, 0x160b2c, 0x32105b, 0x32105b, 1);
     background.fillRect(0, 0, GAME_WIDTH, GAME_HEIGHT);
@@ -144,7 +146,7 @@ export class Start extends Scene {
       button.on("pointerover", () => drawButton(0x75ff79));
       button.on("pointerout", () => drawButton(fillColor));
       // Defer UI replacement until Phaser finishes dispatching this pointer event.
-      button.on("pointerdown", () => this.time.delayedCall(0, onClick));
+      button.on("pointerdown", () => { cue("click"); this.time.delayedCall(0, onClick); });
 
       this.add
         .text(x, y, label, {
@@ -233,7 +235,7 @@ export class Start extends Scene {
       button.on("pointerover", () => drawButton(0x75ff79));
       button.on("pointerout", () => drawButton(color));
       // Defer UI replacement until Phaser finishes dispatching this pointer event.
-      button.on("pointerdown", () => this.time.delayedCall(0, onClick));
+      button.on("pointerdown", () => { cue("click"); this.time.delayedCall(0, onClick); });
       const text = this.add
         .text(x, y, label, {
           color: "#ffffff",
@@ -728,7 +730,7 @@ export class Start extends Scene {
       button.on("pointerover", () => drawButton(0x7545a5));
       button.on("pointerout", () => drawButton(color));
       // Defer UI replacement until Phaser finishes dispatching this pointer event.
-      button.on("pointerdown", () => this.time.delayedCall(0, onClick));
+      button.on("pointerdown", () => { cue("click"); this.time.delayedCall(0, onClick); });
 
       const buttonLabel = this.add
         .text(x, y, label, {

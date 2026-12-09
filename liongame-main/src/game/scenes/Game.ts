@@ -1,3 +1,4 @@
+import { cue, soundtrack, type Cue } from "../sound";
 import { remote, type Payload } from "../remote";
 import type { RenderArgs } from "../../system";
 
@@ -40,6 +41,22 @@ export class Game extends Scene {
   create(setup: GameSetup = soloGameSetup()) {
     const online = setup.remote === true;
     const host = online && remote.isHost;
+    soundtrack("play");
+    if (!online || !remote.snapshot?.frame) cue("start");
+    let soundId = 0;
+    let receivedId = 0;
+    const sounds: { id: number; name: Cue }[] = [];
+    const lastSound = new Map<Cue, number>();
+    const emitSound = (name: Cue) => {
+      const now = performance.now();
+      if (now - (lastSound.get(name) ?? -Infinity) < 100) return;
+      lastSound.set(name, now);
+      cue(name);
+      if (host) {
+        sounds.push({ id: ++soundId, name });
+        if (sounds.length > 12) sounds.shift();
+      }
+    };
     let hostReady = false;
     let remoteOff: (() => void) | undefined;
     let syncTimer: ReturnType<typeof setInterval> | undefined;
@@ -280,6 +297,7 @@ export class Game extends Scene {
         return;
       }
 
+      cue("end");
       resultTitle = title;
       gameOver = true;
       turnTimerActive = false;
@@ -329,6 +347,8 @@ export class Game extends Scene {
       const rankings = [...marbles].sort(
         (a, b) => playerScores[b.id] - playerScores[a.id] || a.id - b.id
       );
+      const victor = title.includes("사자") ? marbles.find(m => m.lion && m.alive) : rankings[0];
+      if (victor && (setup.localPlayer < 0 || victor.id === setup.localPlayer)) cue("win", 0.36);
       const rows: Phaser.GameObjects.GameObject[] = [];
 
       rankings.forEach((marble, rank) => {
@@ -389,7 +409,7 @@ export class Game extends Scene {
         if (button.input) {
           button.input.cursor = "pointer";
         }
-        button.on("pointerdown", () => this.time.delayedCall(0, onClick));
+        button.on("pointerdown", () => { cue("click"); this.time.delayedCall(0, onClick); });
         return [
           button,
           this.add
@@ -438,6 +458,7 @@ export class Game extends Scene {
       }
 
       playerScores[playerIndex] += points;
+      emitSound("score");
       updateScoreboard(currentTurn, marbles);
       const popup = this.add
         .text(marble.x, marble.y - 28, message, {
@@ -501,6 +522,7 @@ export class Game extends Scene {
     };
 
     startButton.on("pointerdown", () => {
+      cue("click");
       cleanupForExit();
       this.scene.start("Start");
     });
@@ -837,6 +859,7 @@ export class Game extends Scene {
       );
 
       if (currentTurn !== args.turn) {
+        if ((!online || hostReady || !host) && (setup.localPlayer < 0 ? setup.playerKinds[args.turn] === "human" : args.turn === setup.localPlayer)) cue("turn");
         currentTurn = args.turn;
         turnTimeRemaining = 15;
 
@@ -1015,7 +1038,7 @@ export class Game extends Scene {
           shoot(angle, shotPower);
         });
       }
-    });
+    }, emitSound);
 
     // 온라인 멀티플레이 발사 동기화
     if (setup.roomCode && !online) {
@@ -1063,7 +1086,7 @@ export class Game extends Scene {
     const publishState = async () => {
       if (!online || !host || !hostReady || !latestRender || publishing || !remote.healthy) return;
       publishing = true;
-      const payload: Payload = { render: latestRender, scores: playerScores, result: resultTitle, remaining: turnTimeRemaining, simulation: system.snapshot() };
+      const payload: Payload = { sounds, render: latestRender, scores: playerScores, result: resultTitle, remaining: turnTimeRemaining, simulation: system.snapshot() };
       try {
         await remote.publish({ seq: ++seq, token, turn: latestRender.turn,
           idle: latestRender.state === '대기 중' && !gameOver,
@@ -1072,7 +1095,11 @@ export class Game extends Scene {
       finally { publishing = false; }
     };
     if (online) {
-      const apply = (payload: Payload) => {
+      const apply = (payload: Payload, initial = false) => {
+        for (const event of payload.sounds ?? []) {
+          if (!initial && event.id > receivedId) cue(event.name);
+          receivedId = Math.max(receivedId, event.id);
+        }
         payload.scores.forEach((value, i) => { playerScores[i] = value; });
         turnTimeRemaining = payload.remaining;
         system.applyRemote(payload.render);
@@ -1092,6 +1119,7 @@ export class Game extends Scene {
           const frame = remote.snapshot?.frame;
           if (frame) {
             const saved = JSON.parse(frame.payload) as Payload;
+            soundId = Math.max(0, ...(saved.sounds ?? []).map(e => e.id));
             system.restore(saved.simulation);
             saved.scores.forEach((v, i) => { playerScores[i] = v; });
             turnTimeRemaining = saved.remaining; lastTurn = saved.render.turn;
@@ -1112,7 +1140,7 @@ export class Game extends Scene {
             void publishState();
           });
         })().catch(e => connectionText.setText(String(e)));
-      } else if (remote.snapshot?.frame) apply(JSON.parse(remote.snapshot.frame.payload) as Payload);
+      } else if (remote.snapshot?.frame) apply(JSON.parse(remote.snapshot.frame.payload) as Payload, true);
       syncTimer = setInterval(() => {
         if (!remote.healthy) { canAim = false; connectionText.setText('연결 대기 중 · 호스트 복귀 시 계속됩니다'); }
         else if (host && remote.snapshot?.meta.session !== remote.session) { canAim = false; connectionText.setText('다른 창에서 호스트가 재접속했습니다.'); }

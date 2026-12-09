@@ -146,7 +146,8 @@ export class System {
 
   constructor(
     private readonly turnOrder: readonly number[],
-    private renderFunction: RenderFunction
+    private renderFunction: RenderFunction,
+    private readonly sound: (name: import("./game/sound").Cue) => void = () => {}
   ) {
     this.marbles = [];
 
@@ -188,8 +189,8 @@ export class System {
         const marble = this.marbles[this.turn];
         let { vx, vy } = this.shot;
         let x = marble.x + vx, y = marble.y + vy;
-        if (x < MARBLE_RADIUS || x > GAME_WIDTH - MARBLE_RADIUS) { vx *= -WALL_BOUNCE; x = clamp(x, MARBLE_RADIUS, GAME_WIDTH - MARBLE_RADIUS); }
-        if (y < MARBLE_RADIUS || y > GAME_HEIGHT - MARBLE_RADIUS) { vy *= -WALL_BOUNCE; y = clamp(y, MARBLE_RADIUS, GAME_HEIGHT - MARBLE_RADIUS); }
+        if (x < MARBLE_RADIUS || x > GAME_WIDTH - MARBLE_RADIUS) { this.sound("bounce"); vx *= -WALL_BOUNCE; x = clamp(x, MARBLE_RADIUS, GAME_WIDTH - MARBLE_RADIUS); }
+        if (y < MARBLE_RADIUS || y > GAME_HEIGHT - MARBLE_RADIUS) { this.sound("bounce"); vy *= -WALL_BOUNCE; y = clamp(y, MARBLE_RADIUS, GAME_HEIGHT - MARBLE_RADIUS); }
         marble.x = x; marble.y = y;
         const velocity = this.resolveObstacleCollisions(marble, vx, vy);
         this.shot.vx = velocity.vx * SHOT_FRICTION; this.shot.vy = velocity.vy * SHOT_FRICTION;
@@ -264,9 +265,11 @@ export class System {
     const marble = this.marbles[this.turn];
 
     // 파워 아이템을 가지고 있으면 이번 발사에 적용합니다.
+    this.sound("launch");
     const multiplier = marble.power ? POWER_MULTIPLIER : 1;
 
     if (marble.power) {
+      this.sound("power");
       marble.power = false;
     }
 
@@ -403,6 +406,7 @@ export class System {
 
       // 장애물 쪽으로 움직일 때만 반사합니다.
       if (dot < 0) {
+        this.sound("bounce");
         vx -= 2 * dot * nx;
         vy -= 2 * dot * ny;
 
@@ -435,6 +439,7 @@ export class System {
           marble.power = true;
         }
 
+        this.sound("pickup");
         item.active = false;
         this.render();
 
@@ -497,10 +502,12 @@ export class System {
           MARBLE_RADIUS
         )
       ) {
+        this.sound("ball");
         if (marble.lion) {
           // 사자가 보호막을 가진 구슬을 공격하면
           // 보호막만 사라집니다.
           if (otherMarble.shield) {
+            this.sound("shield");
             otherMarble.shield = false;
           } else {
             otherMarble.alive = false;
@@ -512,6 +519,7 @@ export class System {
         if (otherMarble.lion) {
           // 보호막이 있으면 사자의 공격을 한 번 방어합니다.
           if (marble.shield) {
+            this.sound("shield");
             marble.shield = false;
           } else {
             marble.alive = false;

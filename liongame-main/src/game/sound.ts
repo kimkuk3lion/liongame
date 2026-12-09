@@ -74,10 +74,10 @@ export function cue(name: Cue, delay = 0) {
 export function addSoundButton(scene: Phaser.Scene, y: number) {
   const x = scene.scale.width - 28;
   const icon = scene.add.text(x, y, "♫", {
-    fontFamily: "sans-serif", fontSize: "20px", color: "#ffffff",
+    fontFamily: "sans-serif", fontSize: "24px", color: "#ffffff",
     backgroundColor: "#382552", align: "center",
-  }).setFixedSize(40, 26).setOrigin(0.5).setDepth(500);
-  icon.setInteractive(new Phaser.Geom.Rectangle(-5, -7, 50, 40), Phaser.Geom.Rectangle.Contains);
+  }).setFixedSize(46, 32).setOrigin(0.5).setDepth(500);
+  icon.setInteractive(new Phaser.Geom.Rectangle(-3, -5, 52, 42), Phaser.Geom.Rectangle.Contains);
   icon.on("pointerdown", () => {
     cue("click");
     const panel = document.querySelector<HTMLDialogElement>("#sound-panel")!;
